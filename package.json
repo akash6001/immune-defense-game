@@ -1,0 +1,22 @@
+{
+  "name": "immune-defense",
+  "private": true,
+  "version": "0.1.0",
+  "description": "An educational tower-defense game about the immune system.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.sim.json",
+    "sim": "tsx sim/run.ts",
+    "tune": "tsx sim/tune.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "vite": "^6.0.0",
+    "vite-plugin-singlefile": "^2.1.0"
+  }
+}
