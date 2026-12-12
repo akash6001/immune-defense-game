@@ -2,7 +2,7 @@ import type { Antibody, Cell, Germ, Net, Sim, SimEvent } from '../core/sim';
 import { MAX_ANTIGEN } from '../core/sim';
 import type { CellType, GermType, OrganId } from '../core/types';
 import { Vessel, WORLD_H, WORLD_W } from '../core/vessel';
-import { CELLS, CELL_TUNING, GERMS } from '../data/content';
+import { CELLS, CELL_TUNING, GERMS, GERM_TUNING, INFLAM } from '../data/content';
 import { drawCell, drawGerm, drawOrgan, rgba } from './art';
 
 type Ctx = CanvasRenderingContext2D;
@@ -524,6 +524,55 @@ export class Renderer {
       case 'bonus':
         if (sim) this.text(sim.vessel.paths[0].x[0] - 200, 170, `+${e.amount} ATP`, '#ffd34d');
         break;
+      case 'infect':
+        // a virus slips into a cell of the vessel wall
+        this.ring(e.x, e.y, 22, 6, GERMS[e.germ].color, 0.5, 2);
+        this.burst(e.x, e.y, GERMS[e.germ].color, 6, 22, 0.4);
+        break;
+      case 'bud':
+        this.ring(e.x, e.y, 6, 26, '#ffa3b1', 0.4, 1.4);
+        break;
+      case 'lysis': {
+        const col = GERMS[e.type].color;
+        this.burst(e.x, e.y, col, 16, e.r * 3.6, 0.6);
+        this.ring(e.x, e.y, e.r * 0.8, e.r * 3, col, 0.5, 2.2);
+        break;
+      }
+      case 'apoptosis': {
+        // a tidy, self-destruct death: the cell shrinks and breaks into little bubbles
+        const col = GERMS[e.type].color;
+        this.ring(e.x, e.y, e.r * 1.6, e.r * 0.3, col, 0.5, 2);
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * TAU + Math.random() * 0.5;
+          const sp = 20 + Math.random() * 25;
+          this.particles.push({ x: e.x, y: e.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.7, max: 0.7, size: 3, color: col, kind: 'dot' });
+        }
+        break;
+      }
+      case 'invade':
+        this.ring(e.x, e.y, 18, 4, '#ff7ab6', 0.45, 1.8);
+        break;
+      case 'sprout':
+        this.ring(e.x, e.y, 4, 34, GERMS.hyphae.color, 0.6, 2);
+        this.burst(e.x, e.y, GERMS.hyphae.color, 8, 30, 0.5);
+        break;
+      case 'degranulate':
+        this.ring(e.x, e.y, 8, e.r, '#ff9466', 0.6, 2.6);
+        this.burst(e.x, e.y, '#ff6a3d', 14, e.r * 0.9, 0.55);
+        break;
+      case 'hivInfect':
+        this.ring(e.x, e.y, 34, 8, GERMS.hiv.color, 0.7, 2.6);
+        this.burst(e.x, e.y, GERMS.hiv.color, 12, 40, 0.6);
+        this.text(e.x, e.y - 40, 'helper T infected!', GERMS.hiv.color);
+        break;
+      case 'suppress':
+        this.ring(e.x, e.y, 30, 10, CELLS.treg.color, 0.5, 1.8);
+        break;
+      case 'allergy':
+        this.ring(e.x, e.y, 10, e.r, '#ffd84a', 0.7, 2.4);
+        this.ring(e.x, e.y, 10, e.r * 0.75, '#ffc06b', 0.6, 1.4);
+        this.burst(e.x, e.y, '#ffb24a', 12, e.r * 0.8, 0.7);
+        break;
     }
   }
 
@@ -609,13 +658,32 @@ export class Renderer {
       ctx.setLineDash([]);
     }
 
+    // regulatory T cell glows
+    for (const c of sim.cells) {
+      if (c.type !== 'treg') continue;
+      const R = sim.tregRadius(c);
+      const g = ctx.createRadialGradient(c.x, c.y, R * 0.15, c.x, c.y, R);
+      g.addColorStop(0, 'rgba(159,240,230,0.10)');
+      g.addColorStop(1, 'rgba(159,240,230,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, R, 0, TAU);
+      ctx.fill();
+      ctx.setLineDash([3, 9]);
+      ctx.lineDashOffset = t * 8;
+      ctx.strokeStyle = 'rgba(159,240,230,0.3)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     // chemokine signal
     if (sim.signal) this.drawSignal(sim.signal.x, sim.signal.y, t, view.hoverCard);
 
     // selection range
     const sel = view.selectedCell ? sim.cellById.get(view.selectedCell) : undefined;
     if (sel) this.drawRange(sim, sel, t);
-    if (view.showRanges) for (const c of sim.cells) if (c !== sel && (c.type === 'bcell' || c.type === 'mast')) this.drawRange(sim, c, t, 0.35);
+    if (view.showRanges) for (const c of sim.cells) if (c !== sel && !c.resident && (c.type === 'bcell' || c.type === 'mast' || c.type === 'eosinophil')) this.drawRange(sim, c, t, 0.35);
 
     // germs (free ones first), then cells, then held germs on top of their holder
     for (const g of sim.germs) if (!g.heldBy) this.drawGermEntity(sim, g, t);
@@ -626,7 +694,7 @@ export class Renderer {
     // the organ sits at the end of the vessel; live toxins in the blood make it glow sickly green
     const health = sim.organHp / sim.organMax;
     let toxic = 0;
-    for (const g of sim.germs) if (GERMS[g.type].toxin && g.neutralized <= 0) toxic++;
+    for (const g of sim.germs) if ((GERMS[g.type].toxin && g.neutralized <= 0) || g.type === 'hyphae') toxic++;
     if (toxic > 0) {
       const a = Math.min(0.5, 0.12 + toxic * 0.03) * (0.75 + 0.25 * Math.sin(t * 3));
       const gl = ctx.createRadialGradient(v.organX, v.organY, 30, v.organX, v.organY, 150);
@@ -645,6 +713,21 @@ export class Renderer {
 
     this.drawParticles(dt);
 
+    // inflammation: the tissue flushes red and swells as it builds up
+    if (sim.inflamOn && sim.inflam > 20) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const W = this.canvas.width;
+      const H = this.canvas.height;
+      const over = sim.inflam > INFLAM.threshold;
+      const k = Math.min(1, (sim.inflam - 20) / 80) * (over ? 0.85 + 0.15 * Math.sin(t * 5) : 1);
+      const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+      g.addColorStop(0, `rgba(255,120,60,${0.05 * k})`);
+      g.addColorStop(1, `rgba(255,70,40,${0.32 * k})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      this.worldTransform();
+    }
+
     // red vignette when the organ is hurt
     if (this.vignette > 0.01) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -659,7 +742,20 @@ export class Renderer {
   }
 
   private drawGermEntity(sim: Sim, g: Germ, t: number) {
-    const ang = g.heldBy ? g.phase : Math.atan2(g.vy, g.vx || -1);
+    let ang = g.heldBy ? g.phase : Math.atan2(g.vy, g.vx || -1);
+    if (g.wall) {
+      // stuck to the wall: face into the vessel
+      const p = sim.vessel.paths[g.path];
+      const i = sim.vessel.index(g.path, g.s);
+      ang = Math.atan2(-g.wall * p.ny[i], -g.wall * p.nx[i]);
+    }
+    let ripe = 0;
+    let growth = 0;
+    if (g.type === 'infected' || g.type === 'hidden') {
+      const T = GERM_TUNING[g.type];
+      ripe = (g.count + 1 - Math.max(0, Math.min(1, g.actT / T.budEvery))) / (T.buds + 1);
+    } else if (g.type === 'iRBC') ripe = 1 - g.actT / GERM_TUNING.iRBC.burstAfter[1];
+    else if (g.type === 'hyphae') growth = (g.maxHp / (GERM_TUNING.hyphae.hp * sim.hpMul) - 1) / (GERM_TUNING.hyphae.maxGrow - 1);
     drawGerm(this.ctx, g.type, g.x, g.y, g.r, t, g.phase, {
       angle: ang,
       flash: g.flash,
@@ -668,10 +764,14 @@ export class Renderer {
       slowed: g.slowT > 0 && !g.heldBy,
       alpha: g.heldBy ? 0.8 : 1,
       scale: g.heldBy ? 0.75 : 1,
+      src: g.src,
+      ripe,
+      growth,
+      suppressed: g.suppressed > 0,
     });
     if (!g.heldBy && g.hp < g.maxHp) {
       const ctx = this.ctx;
-      const w = 22;
+      const w = Math.max(22, g.r * 1.7);
       const k = Math.max(0, g.hp / g.maxHp);
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.fillRect(g.x - w / 2, g.y - g.r - 12, w, 3);
@@ -706,7 +806,14 @@ export class Renderer {
     const def = CELLS[c.type];
     const lifeLeft = Math.max(0, 1 - c.age / c.life);
     const fade = c.life - c.age < 1.5 ? 0.55 + 0.45 * Math.abs(Math.sin(t * 10)) : 1;
-    const charge = c.type === 'mast' ? (c.charges - (c.actT > 0 ? Math.min(1, c.actT / CELL_TUNING.mast.cooldown) * 0.5 : 0)) / (CELL_TUNING.mast.granules + (c.level >= 2 ? 1 : 0)) : 1;
+    let charge = 1;
+    if (c.type === 'mast') charge = c.resident ? (c.actT > 0 ? 0.35 : 1) : (c.charges - (c.actT > 0 ? Math.min(1, c.actT / CELL_TUNING.mast.cooldown) * 0.5 : 0)) / (CELL_TUNING.mast.granules + (c.level >= 2 ? 1 : 0));
+    else if (c.type === 'eosinophil') charge = c.charges / (CELL_TUNING.eosinophil.granules + (c.level >= 2 ? 3 : 0));
+    let aim: number | undefined;
+    if (c.type === 'killerT' || c.type === 'nk') {
+      const tg = c.latch ? sim.germById.get(c.latch) : c.target ? sim.germById.get(c.target) : undefined;
+      if (tg) aim = Math.atan2(tg.y - c.y, tg.x - c.x);
+    }
     if (selected) {
       ctx.beginPath();
       ctx.arc(c.x, c.y, c.r + 10, 0, TAU);
@@ -721,19 +828,38 @@ export class Renderer {
       ctx.lineWidth = 2;
       ctx.stroke();
     }
+    if (c.calm && c.type !== 'treg') {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r + 7, 0, TAU);
+      ctx.strokeStyle = `rgba(159,240,230,${0.3 + 0.15 * Math.sin(t * 2 + c.phase)})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    if (c.buffKill > 1 || c.buffEo > 1) {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r + 5, 0, TAU);
+      ctx.strokeStyle = `rgba(127,168,255,${0.35 + 0.2 * Math.sin(t * 4 + c.phase)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
     drawCell(ctx, c.type, c.x, c.y, c.r, t, c.phase, {
       level: c.level,
       flash: c.flash,
       carrying: c.type === 'dendritic' && c.state !== 'go' ? c.antigen : null,
       charge,
       alpha: fade * (c.type === 'dendritic' && c.state === 'migrate' ? 0.75 : 1),
+      resident: c.resident,
+      calm: c.calm,
+      aim,
     });
-    // life ring
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, c.r + 4, -Math.PI / 2, -Math.PI / 2 + TAU * lifeLeft);
-    ctx.strokeStyle = rgba(def.color, 0.35);
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    // life ring (cells that live here don't wear out)
+    if (!c.resident) {
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r + 4, -Math.PI / 2, -Math.PI / 2 + TAU * lifeLeft);
+      ctx.strokeStyle = rgba(def.color, 0.35);
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
     // HP pips when hurt
     if (c.hp < c.maxHp) {
       const w = 26;
@@ -776,7 +902,9 @@ export class Renderer {
     let R = CELLS[c.type].aggro;
     if (c.type === 'mast') R = sim.mastRadius(c);
     if (c.type === 'helperT') R = sim.auraRadius(c);
+    if (c.type === 'treg') R = sim.tregRadius(c);
     if (c.type === 'bcell') R = CELLS.bcell.range;
+    if (c.type === 'eosinophil') R = CELLS.eosinophil.range * (c.level >= 3 ? 1.4 : 1);
     ctx.beginPath();
     ctx.arc(c.x, c.y, R, 0, TAU);
     ctx.fillStyle = rgba(CELLS[c.type].color, 0.05 * alpha);
@@ -821,7 +949,7 @@ export class Renderer {
     ctx.textBaseline = 'alphabetic';
     if (hover) {
       let R = CELLS[hover].aggro;
-      if (hover === 'bcell' || hover === 'mast' || hover === 'helperT') R = CELLS[hover].range;
+      if (hover === 'bcell' || hover === 'mast' || hover === 'helperT' || hover === 'treg' || hover === 'eosinophil') R = CELLS[hover].range;
       ctx.beginPath();
       ctx.arc(x, y, R, 0, TAU);
       ctx.setLineDash([4, 8]);
@@ -918,13 +1046,13 @@ export class Renderer {
   drawMenu(t: number, dt: number, organ: OrganId = 'heart') {
     if (!this.menuVessel) {
       this.menuVessel = new Vessel([{ pts: [[1720, 520], [1300, 470], [900, 560], [520, 470], [240, 500], [-80, 500]], hw: [190, 200, 220, 200, 180, 180] }]);
-      const cellTypes: CellType[] = ['neutrophil', 'macrophage', 'mast', 'dendritic', 'bcell', 'helperT'];
-      const germTypes: GermType[] = ['bacteria', 'encapsulated', 'toxin'];
-      for (let i = 0; i < 14; i++) {
+      const cellTypes: CellType[] = ['neutrophil', 'macrophage', 'killerT', 'mast', 'dendritic', 'nk', 'bcell', 'eosinophil', 'helperT', 'treg'];
+      const germTypes: GermType[] = ['bacteria', 'virus', 'encapsulated', 'flu', 'yeast', 'toxin', 'merozoite', 'pollen', 'hiv', 'spore'];
+      for (let i = 0; i < 18; i++) {
         const isCell = i % 2 === 0;
         this.deco.push({
           kind: isCell ? 'cell' : 'germ',
-          type: isCell ? cellTypes[(i / 2) % cellTypes.length] : germTypes[i % germTypes.length],
+          type: isCell ? cellTypes[(i / 2) % cellTypes.length] : germTypes[((i - 1) / 2) % germTypes.length],
           s: Math.random() * 1500,
           d: (Math.random() * 2 - 1) * 150,
           speed: 10 + Math.random() * 14,
@@ -957,8 +1085,21 @@ export class Renderer {
   }
 }
 
+const SHORT: Partial<Record<GermType, string>> = {
+  encapsulated: 'capsule',
+  fluDrift: 'new flu',
+  infected: 'infected',
+  hidden: 'hidden',
+  merozoite: 'malaria',
+  iRBC: 'malaria',
+  pollen: 'allergen',
+  autoT: 'rogue T',
+  stealthTumor: 'tumour',
+  tumor: 'tumour',
+};
+
 export function shortGerm(t: GermType) {
-  return t === 'encapsulated' ? 'capsule' : t === 'toxin' ? 'toxin' : 'bacteria';
+  return SHORT[t] ?? t;
 }
 
 export { MAX_ANTIGEN };

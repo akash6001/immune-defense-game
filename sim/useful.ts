@@ -18,7 +18,8 @@ const bot = opt('bot', 'expert') as BotKind;
 const stress = +opt('stress', '1.12');
 for (const lv of LEVELS) {
   if (only.length && !only.includes(lv.id)) continue;
-  const variants = [undefined, ...lv.roster.filter((c) => c !== 'neutrophil')];
+  // World 1 is built around the neutrophil, so it is only taken out in the later worlds
+  const variants = [undefined, ...lv.roster.filter((c) => c !== 'neutrophil' || lv.world > 1)];
   const line: string[] = [];
   for (const without of variants) {
     const cfgs: RunConfig[] = [];

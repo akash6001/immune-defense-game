@@ -145,7 +145,20 @@ button { font-family: var(--font); cursor: pointer; }
 .card .need { position: absolute; top: 18px; left: 4px; right: 4px; text-align: center; font-size: 13px; font-weight: 700; color: #ffb1c4; line-height: 1.2; }
 .card.active { border-color: var(--gold); box-shadow: 0 0 18px rgba(255, 211, 77, 0.45); }
 .card.new::after { content: 'NEW'; position: absolute; top: 4px; right: 4px; font-size: 10px; font-weight: 900; background: var(--gold); color: #251a00; border-radius: 5px; padding: 1px 4px; }
+.cards.compact { gap: 6px; }
+.cards.compact .card { width: 80px; }
+.cards.compact .card img { width: 52px; height: 52px; margin-left: -26px; top: 8px; }
+.cards.compact .card .name { font-size: 12.5px; }
+.cards.compact .card .cost { font-size: 15px; }
+.cards.compact .card .need { font-size: 11.5px; }
+.cards.compact .card.new::after { font-size: 9px; padding: 1px 3px; }
 .hud-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.bars-col { display: flex; flex-direction: column; gap: 8px; }
+.inflam-bar .top-line { color: #ffd2a8; font-size: 14px; margin-bottom: 3px; }
+.inflam-bar .bar { position: relative; height: 10px; border-color: rgba(255, 170, 110, 0.4); overflow: visible; }
+.inflam-bar .fill { background: linear-gradient(90deg, #ffd27a, #ff9a4d); transition: width 0.2s linear; }
+.inflam-bar .fill.hot { background: linear-gradient(90deg, #ffb14d, #ff5a3d); animation: poison 0.9s ease-in-out infinite; }
+.inflam-bar .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #ff6b5a; box-shadow: 0 0 6px rgba(255, 90, 70, 0.8); }
 .organ-bar { width: 270px; }
 .organ-bar .top-line { display: flex; justify-content: space-between; font-size: 16px; color: #ffc2d6; margin-bottom: 5px; }
 .organ-bar .bar { height: 14px; border-radius: 8px; background: rgba(255, 255, 255, 0.08); overflow: hidden; border: 1px solid rgba(255, 150, 190, 0.35); }
@@ -153,6 +166,7 @@ button { font-family: var(--font); cursor: pointer; }
 .organ-bar .fill.poisoned { background: linear-gradient(90deg, #ff5f8f, #ff9fc0 70%, #a6ff6a); animation: poison 1.4s ease-in-out infinite; }
 @keyframes poison { 50% { filter: saturate(1.6) brightness(1.15); } }
 .organ-bar .toxin-drain { color: #b6ff7a; font-size: 13px; font-weight: 700; align-self: flex-end; text-shadow: 0 0 8px rgba(150, 255, 90, 0.6); }
+.organ-bar .toxin-drain.inflamed { color: #ffb36b; text-shadow: 0 0 8px rgba(255, 140, 60, 0.6); }
 .hud-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; display: flex; align-items: center; gap: 18px; padding: 0 22px; font-size: 16px; color: #c3d2f0; background: linear-gradient(0deg, rgba(3, 7, 20, 0.85), rgba(3, 7, 20, 0)); }
 .antigens { display: flex; gap: 12px; align-items: center; }
 .ag { display: flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; background: rgba(12, 22, 50, 0.85); border: 1px solid var(--line); }

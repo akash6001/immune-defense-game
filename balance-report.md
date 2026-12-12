@@ -1,6 +1,6 @@
-# Immune Defense: World 1 balance report
+# Immune Defense: balance report
 
-Every World 1 level was balanced by playing it thousands of times in a headless simulation that runs the same code as the game. This report gives the final numbers, how they were measured, and the design changes the simulations led to.
+Every level was balanced by playing it many times in a headless simulation that runs the same code as the game. This report gives the final numbers, how they were measured, and the design changes the simulations led to. World 1 comes first, then Worlds 2 to 5.
 
 ## How it was measured
 
@@ -12,15 +12,15 @@ Every World 1 level was balanced by playing it thousands of times in a headless 
   - **Spammer:** sends whatever card is ready, wherever.
 - **Bots are not people.** No bot plays like a person, and different levels are hard for different play styles: the casual bot's habit of guarding the organ is weak in 1-1 to 1-3 but strong in the levels where two inflows merge. So Fever Pitch and Booster Shot are tuned against the casual and average bots at once, and each level uses whichever setting is easier. A level only counts as fair when both of them usually win.
 - **Targets:**
-  - **Fever Pitch:** the casual bot wins 95% of 1-1, 93% of 1-2, 90% of 1-3, 88% of 1-4, 85% of 1-5 and 82% of 1-6, and the average bot wins 98% easing down to 90%.
+  - **Fever Pitch:** the casual bot wins 95% of 1-1, 93% of 1-2, 90% of 1-3, 88% of 1-4, 85% of 1-5 and 82% of 1-6, and the average bot wins 98% easing down to 90%. The later worlds have their own targets (see below).
   - **Booster Shot:** the casual bot wins 98% and the average bot 99%, and it is never harder than Fever Pitch.
   - **Cytokine Storm:** the expert bot wins about 25%.
 - **Smooth scaling.** Scaled wave sizes are rounded up or down at random, weighted by the fraction. A small change in difficulty is then a small change in win rate, not a jump of a whole germ.
 - **Final check.** 200 games per level, difficulty and bot: 14,400 games in all, on seeds the tuner never saw.
 
-## Final win rates
+## World 1: final win rates
 
-No immune memory carried in (a first playthrough).
+No immune memory carried in (a first playthrough). World 1 was not re-tuned when the later worlds were added; a 7,200-game check afterwards matched these numbers to within a few points.
 
 | Level | Booster Shot, casual | Booster Shot, average | Fever Pitch, casual | Fever Pitch, average | Fever Pitch, expert | Cytokine Storm, expert | Cytokine Storm, average |
 |---|---|---|---|---|---|---|---|
@@ -36,7 +36,75 @@ No immune memory carried in (a first playthrough).
 - **Mashing cards mostly fails.** The spammer wins 40% of 1-1 on Fever Pitch (it is the first level, with only neutrophils) and at most 9% of any other level.
 - **Cytokine Storm is still very, very hard.** The expert wins about 1 game in 4, and the other bots almost never do.
 
-## Immune memory
+## Worlds 2 to 5
+
+The 24 new levels were tuned the same way, with the same four bots. The bots were taught the new cells first: they send killer T cells at infected cells once a dendritic cell has brought back the antigen, NK cells at cells that have hidden their ID badges, eosinophils at worms (sized to the worm health that is left), and regulatory T cells over sensitised mast cells, rogue T cells and the busiest fighting.
+
+**Targets on Fever Pitch.** Each world starts a little easier than the one before ended, because it brings new cells and germs to learn.
+
+| World | Casual bot | Average bot |
+|---|---|---|
+| 2 Viral Infections | 90% easing to 82% | 97% easing to 92% |
+| 3 Fungi and Parasites | 88% easing to 80% | 96% easing to 90% |
+| 4 Allergies and Autoimmunity | 87% easing to 80% | 95% easing to 90% |
+| 5 Mixed Infections and Sepsis | 85% easing to 75% | 94% easing to 88% |
+
+Booster Shot and Cytokine Storm have the same targets as World 1. The numbers below are the tuner's own check at the setting it chose: 120 games per bot, no immune memory carried in. With 120 games, each figure is good to within about 5 points. No separate final run was made for these worlds.
+
+### World 2: Viral Infections
+
+| Level | Booster Shot, casual | Booster Shot, average | Fever Pitch, casual | Fever Pitch, average | Fever Pitch, expert | Cytokine Storm, expert | Cytokine Storm, average |
+|---|---|---|---|---|---|---|---|
+| 2-1 Common Cold | 98% | 100% | 93% | 96% | 100% | 28% | 8% |
+| 2-2 Hepatitis | 99% | 100% | 93% | 98% | 100% | 28% | 3% |
+| 2-3 Three Tributaries | 100% | 100% | 100% | 98% | 99% | 26% | 0% |
+| 2-4 Cold Sores | 98% | 100% | 84% | 93% | 100% | 18% | 3% |
+| 2-5 Flu Season | 98% | 100% | 82% | 96% | 99% | 34% | 0% |
+| 2-6 Flu Drift | 98% | 100% | 85% | 90% | 92% | 21% | 19% |
+
+### World 3: Fungi and Parasites
+
+| Level | Booster Shot, casual | Booster Shot, average | Fever Pitch, casual | Fever Pitch, average | Fever Pitch, expert | Cytokine Storm, expert | Cytokine Storm, average |
+|---|---|---|---|---|---|---|---|
+| 3-1 Yeast Invasion | 100% | 100% | 88% | 100% | 100% | 32% | 1% |
+| 3-2 Mould in the Lungs | 100% | 100% | 87% | 100% | 100% | 45% | 47% |
+| 3-3 Blood Flukes | 99% | 99% | 83% | 93% | 100% | 23% | 26% |
+| 3-4 Malaria | 98% | 100% | 80% | 96% | 100% | 27% | 0% |
+| 3-5 Liver Flukes | 99% | 100% | 94% | 94% | 100% | 26% | 4% |
+| 3-6 Swamp Fever | 100% | 99% | 98% | 97% | 100% | 24% | 23% |
+
+### World 4: Allergies and Autoimmunity
+
+| Level | Booster Shot, casual | Booster Shot, average | Fever Pitch, casual | Fever Pitch, average | Fever Pitch, expert | Cytokine Storm, expert | Cytokine Storm, average |
+|---|---|---|---|---|---|---|---|
+| 4-1 Hay Fever | 100% | 100% | 100% | 100% | 100% | 26% | 42% |
+| 4-2 Asthma Attack | 98% | 100% | 88% | 99% | 100% | 31% | 42% |
+| 4-3 Anaphylaxis | 98% | 100% | 81% | 99% | 100% | 21% | 0% |
+| 4-4 Type 1 Diabetes | 98% | 100% | 83% | 98% | 100% | 28% | 5% |
+| 4-5 Rogue Cells | 100% | 100% | 83% | 100% | 100% | 28% | 0% |
+| 4-6 Breach of the Barrier | 98% | 100% | 78% | 83% | 93% | 19% | 3% |
+
+### World 5: Mixed Infections and Sepsis
+
+| Level | Booster Shot, casual | Booster Shot, average | Fever Pitch, casual | Fever Pitch, average | Fever Pitch, expert | Cytokine Storm, expert | Cytokine Storm, average |
+|---|---|---|---|---|---|---|---|
+| 5-1 Superinfection | 99% | 98% | 99% | 96% | 100% | 33% | 16% |
+| 5-2 The Lymph Node | 99% | 100% | 87% | 93% | 98% | 26% | 13% |
+| 5-3 Tropical Fevers | 100% | 100% | 100% | 92% | 98% | 23% | 11% |
+| 5-4 Hospital Infection | 98% | 100% | 75% | 100% | 100% | 24% | 3% |
+| 5-5 Cytokine Storm | 100% | 98% | 94% | 91% | 99% | 26% | 20% |
+| 5-6 Sepsis | 99% | 98% | 97% | 79% | 96% | 29% | 10% |
+
+- **Fever Pitch stays forgiving.** The casual bot wins at least 75% of every level (the lowest are 5-4 at 75% and 4-6 at 78%), and the average bot at least 79%.
+- **Booster Shot is almost always a win:** 98% or more for both bots on every level.
+- **Some levels came out easier than their targets.** The tuner uses whichever bot needs the easier setting, and the average bot struggles in 2-3, 3-5, 3-6, 5-1, 5-3 and 5-5, where it spreads its energy over too many threats. There the casual bot wins 94% to 100%.
+- **The finale, 5-6 Sepsis, is at the easiest setting the tuner allows.** Even there the average bot wins 79%, below its 88% target, while the casual bot wins 97% and the expert 96%. See the design changes below.
+- **4-1 Hay Fever is at the hardest setting the tuner allows** and still every bot wins it. It is the gentle introduction to regulatory T cells.
+- **Mashing cards fails.** The spammer wins 99% of 2-1 (only three cards, all useful there) and 11% of 5-6, and at most 3% of any other new level.
+- **Cytokine Storm:** the expert wins 18% to 34% of every level but 3-2 Mould in the Lungs, where it wins 45% even at the hardest setting the search tried. The expert bot is not perfect either: on Storm the casual bot beats it on 3-6 (55%), and the average bot beats it on 4-1 and 4-2 (42%), so a skilled player will likely find those three a little easier than one game in four.
+- Immune memory and the cell check below were measured for World 1 only.
+
+## Immune memory (World 1)
 
 These runs carry memory of every germ into each level, the most a player can bring into World 1. Only 1-4 to 1-6 have B cells, so memory only matters there.
 
@@ -53,7 +121,7 @@ The first memory design gave each remembered germ a free antigen level. That mad
 - A dendritic cell still has to bring the antigen back, but each trip raises a remembered germ's antigen two levels.
 - On Booster Shot and Fever Pitch, B cells against a remembered germ start as plasma cells and recharge 40% faster.
 
-## Does every cell earn its place?
+## Does every cell earn its place? (World 1)
 
 Each level is played with one cell taken out of its roster. The expert plays Fever Pitch made 1.5× and 2.2× harder, so it is not already winning every game; the casual bot plays Fever Pitch as it is. Dendritic cells and B cells work as a pair (no antigen means no antibodies), so removing either one gives the same result.
 
@@ -123,6 +191,14 @@ Cytokine Storm was re-tuned on top so the expert still wins about one game in fo
   - 2 or more germs are nearby and it has under 2 seconds to live.
 - **Navigation.** Cells follow the vessel around bends to reach a far signal, instead of swimming into the wall.
 
+## Design changes for Worlds 2 to 5
+
+- **Slower viral spread.** In the first version a single cold could snowball to nearly 80 infected cells in one game, faster than any player could answer. Viruses now get into a wall cell less often (cold virus and herpes 40%, flu 45%), and an infected cell releases two viruses a few seconds apart before it bursts with two more. Left alone, viruses still spread, so a viral level still runs away if nobody answers it, but killer T cells and antibodies can catch up.
+- **Worms.** Eosinophils were too weak to finish a blood fluke. Each granule burst now does 40 damage to a worm (60% more if antibodies coat it), and a fluke that reaches the organ does 18 damage instead of 24.
+- **Allergies.** At first the allergy levels were no threat: inflammation peaked between 8 and 29 for every bot. Sensitised mast cells now sit further up the vessel so allergens pass them early, react from a little further away and more often, and each reaction adds 12 inflammation. Inflammation also cools more slowly, and an allergen that reaches the organ adds 8. A sloppy player now sees real asthma attacks, and regulatory T cells are the way out.
+- **The finale had too many viruses.** Its pre-infected wall cells kept an outbreak going however far the waves were scaled down, so even the expert lost a quarter of its games at the easiest setting. 5-6 now has about 40% fewer viruses and two pre-infected cells instead of ten. At the same setting the expert went from 76% to 96%, the average bot from 49% to 79% and the casual bot from 81% to 97%.
+- **A better average bot.** It used to spend its ATP on helper T cells and macrophages and rarely had enough left for a killer T cell. It now saves up for the specialist the level needs, unless a germ is about to reach the organ, and sends a helper T cell only beside the cells it boosts.
+
 ## Reproduce these numbers
 
 | Command | What it gives |
@@ -131,4 +207,5 @@ Cytokine Storm was re-tuned on top so the expert still wins about one game in fo
 | `npm run sim -- --seeds 200 --memory --levels 1-4,1-5,1-6 --bots expert,average,casual` | The memory table |
 | `npx tsx sim/useful.ts --seeds 100 --stress 2.2` | The cell check for the expert (also `--stress 1.5`); add `--bot casual --stress 1 --seeds 200` for the casual rows |
 | `npx tsx sim/idle.ts 1-3 average 20` | How often phagocytes sit idle while a germ is close by |
-| `npm run tune -- --seeds 120` | Re-tunes every level and rewrites `src/data/balance.ts` |
+| `npm run tune -- --seeds 120` | Re-tunes every level and rewrites `src/data/balance.ts`. Add `--levels 2-1,2-2` to re-tune only some levels; it prints the Worlds 2 to 5 numbers above as it goes |
+| `npx tsx sim/inflam.ts 4-2 casual 16` | Peak inflammation and allergic reactions per game in an allergy level |

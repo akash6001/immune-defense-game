@@ -4,7 +4,7 @@ An educational tower-defense game about the immune system, played in the browser
 
 Germs drift in from the right of a blood vessel and head for an organ on the left. You send white blood cells to stop them. There are no lanes: cells and germs float freely, and every cell behaves the way its real counterpart does.
 
-This build has the full engine, every menu and **World 1: Bacterial Infections** (6 levels), balanced by simulation. Worlds 2 to 5 appear on the map as "coming in the next build".
+The game has five worlds of six levels each (30 levels), every menu, a guide to every cell and germ, and a tutorial for each new idea. Every level is balanced by simulation.
 
 ## Play it
 
@@ -16,16 +16,18 @@ This build has the full engine, every menu and **World 1: Bacterial Infections**
 | Action | How |
 |---|---|
 | Place a chemokine signal | Tap or click anywhere in the vessel. The next cell you send swims to it, then the signal clears. |
-| Send a cell | Click its card at the bottom, or press `1` to `6` in card order. |
+| Send a cell | Click its card at the top, or press `1` to `9` in card order (`0` is the tenth card). |
 | Focus a germ | Click it. Nearby cells attack it first, and if no signal is placed, the next cell you send swims to it. Click it again to clear. |
 | Inspect or upgrade a cell | Click the cell. A click on a cell always selects it, even while it is digesting germs; just outside a cell, germs are picked first. |
 | Pause | `Space` or the pause button |
 | Double speed | `F` or the speed button |
 | Close a popup | `Esc` |
 
-Levels unlock one at a time. To try any level, turn on **Settings → Testing mode: unlock all levels**.
+Levels unlock one at a time, and each world opens when the last level of the one before it is beaten. To try any level, turn on **Settings → Testing mode: unlock all levels**.
 
-## World 1: Bacterial Infections
+## The five worlds
+
+### World 1: Bacterial Infections
 
 | Level | Organ | New idea | Cells |
 |---|---|---|---|
@@ -38,6 +40,54 @@ Levels unlock one at a time. To try any level, turn on **Settings → Testing mo
 
 Each level's roster has only the cells that level needs, and the simulations check that every cell on it earns its place (see `balance-report.md`). Macrophages and mast cells sit out 1-4 because the simulations showed they made no difference there: that level is about antigens and antibodies.
 
+### World 2: Viral Infections
+
+Viruses get inside the cells of the vessel wall and turn them into virus factories. Phagocytes and antibodies can't reach a virus once it is inside, so new cells join the fight.
+
+| Level | Organ | New idea | Cells |
+|---|---|---|---|
+| 2-1 Common Cold | Airway | Infected cells; killer T cells need an antigen from a dendritic cell first | Macrophage, Dendritic cell, Killer T cell |
+| 2-2 Hepatitis | Liver | Antibodies stop viruses getting into cells; killer T cells clear the ones that do | Macrophage, Dendritic cell, B cell, Killer T cell, Helper T cell |
+| 2-3 Three Tributaries | Spleen (three inflows) | Viruses and bacteria together | Neutrophil, Macrophage, Dendritic cell, B cell, Killer T cell, Helper T cell |
+| 2-4 Cold Sores | Nerve | Herpes hides its infected cells' ID badges, so only NK cells can see them | Macrophage, Dendritic cell, B cell, NK cell |
+| 2-5 Flu Season | Lungs | A fast-spreading flu | Macrophage, Dendritic cell, B cell, Killer T cell, Helper T cell |
+| 2-6 Flu Drift | Airway (two inflows) | Antigenic drift: last season's antibodies fit this season's flu badly | Macrophage, Dendritic cell, B cell, Killer T cell, Helper T cell, NK cell |
+
+### World 3: Fungi and Parasites
+
+| Level | Organ | New idea | Cells |
+|---|---|---|---|
+| 3-1 Yeast Invasion | Kidney | Yeast buds new cells and fights back inside the phagocyte | Neutrophil, Macrophage, Mast cell |
+| 3-2 Mould in the Lungs | Lungs | Spores sprout into hyphae on the wall, too big to swallow; NETs hit them hard | Neutrophil, Macrophage, Mast cell |
+| 3-3 Blood Flukes | Intestines | Worms thousands of times bigger than a bacterium; eosinophils | Neutrophil, Macrophage, Eosinophil, Dendritic cell, B cell |
+| 3-4 Malaria | Spleen | Parasites hide inside red blood cells within seconds | Neutrophil, Macrophage, Dendritic cell, B cell, Helper T cell |
+| 3-5 Liver Flukes | Liver | Worms, bacteria and yeast together | Neutrophil, Macrophage, Mast cell, Eosinophil, Dendritic cell, B cell, Helper T cell |
+| 3-6 Swamp Fever | Brain (two inflows) | Malaria and flukes at once | Neutrophil, Macrophage, Eosinophil, Dendritic cell, B cell, Helper T cell |
+
+### World 4: Allergies and Autoimmunity
+
+Here the danger is often the immune system itself. These levels have an **inflammation meter** (see below).
+
+| Level | Organ | New idea | Cells |
+|---|---|---|---|
+| 4-1 Hay Fever | Airway | Harmless pollen sets off sensitised mast cells; regulatory T cells calm them | Macrophage, Regulatory T cell |
+| 4-2 Asthma Attack | Lungs | Allergens and real bacteria: fight one without inflaming the other | Neutrophil, Macrophage, Regulatory T cell |
+| 4-3 Anaphylaxis | Heart (three inflows) | Allergens everywhere at once | Neutrophil, Macrophage, Regulatory T cell |
+| 4-4 Type 1 Diabetes | Pancreas | Rogue T cells attack the body; phagocytes ignore them, regulatory T cells shut them down | Macrophage, Dendritic cell, Killer T cell, Regulatory T cell |
+| 4-5 Rogue Cells | Liver | Tumour cells: killer T cells for the ones that show their badges, NK cells for the ones that hide them | Dendritic cell, Killer T cell, NK cell, Helper T cell |
+| 4-6 Breach of the Barrier | Brain (two inflows) | Rogue T cells attack nerve fibres, as in multiple sclerosis, while a virus stirs them up | Macrophage, Dendritic cell, B cell, Killer T cell, Helper T cell, Regulatory T cell |
+
+### World 5: Mixed Infections and Sepsis
+
+| Level | Organ | New idea | Cells |
+|---|---|---|---|
+| 5-1 Superinfection | Lungs (two inflows) | Flu opens the way for bacteria | Neutrophil, Macrophage, Dendritic cell, B cell, Killer T cell, Helper T cell |
+| 5-2 The Lymph Node | Lymph node | HIV infects your helper T cells and turns them into virus factories | Neutrophil, Macrophage, Dendritic cell, B cell, Killer T cell, Helper T cell |
+| 5-3 Tropical Fevers | Spleen (two inflows) | Malaria, flukes and bacteria | Neutrophil, Macrophage, Eosinophil, Dendritic cell, B cell, Helper T cell |
+| 5-4 Hospital Infection | Bladder | Toxins, capsules and yeast | Neutrophil, Macrophage, Mast cell, Dendritic cell, B cell, Helper T cell |
+| 5-5 Cytokine Storm | Lungs (two inflows) | The more germs there are, the faster inflammation builds | Eight cells, all but the NK cell and eosinophil |
+| 5-6 Sepsis | Heart (three inflows) | Everything at once | All ten |
+
 ### Cells
 
 | Cell | ATP | Recharge | What it does |
@@ -47,9 +97,15 @@ Each level's roster has only the cells that level needs, and the simulations che
 | Mast cell | 65 | 20 s | Releases three bursts of histamine that slow every germ nearby. Its first burst calls in two free neutrophils. |
 | Dendritic cell | 60 | 14 s | Grabs an antigen from a germ, carries it to the lymph node and raises that germ's antigen level. Only offered while an antigen can still be raised. |
 | B cell | 110 | 18 s | Pick the target germ from the dropdown. Fires antibodies in arcs that damage, mark germs for phagocytes (opsonisation) and neutralise toxins. Needs that germ's antigen first. |
-| Helper T cell | 50 | 16 s | Moves to where B cells and phagocytes are working. B cells near it fire twice as fast and gain an antigen level; phagocytes digest faster. |
+| Helper T cell | 50 | 16 s | Moves to where B cells and phagocytes are working. B cells near it fire twice as fast and gain an antigen level; phagocytes digest faster, and killer T cells and eosinophils work faster. |
+| Killer T cell | 110 | 15 s | Needs a virus or tumour antigen from a dendritic cell first. Checks the ID badges (MHC-I) of infected cells and tumour cells and makes the guilty ones self-destruct, one after another. |
+| NK cell | 85 | 12 s | No antigen needed. Kills your own cells that have hidden their ID badges: hidden infected cells and stealth tumour cells. Leaves cells that still show their badges alone. |
+| Eosinophil | 80 | 12 s | Clings to worms and fires six granule bursts that badly hurt them (more if antibodies coat them) and lightly hurt germs close by. Adds a little inflammation. |
+| Regulatory T cell | 70 | 15 s | Attacks nothing. Mast cells inside its glow stay calm, reactions inside it cause far less inflammation, every one cools the meter, and it slows rogue T cells and makes them self-destruct. |
 
 Every cell except the neutrophil can be upgraded by clicking it: the dendritic cell once, the others twice.
+
+Some levels also have cells that **live in the tissue** and can't be sent or upgraded: sensitised mast cells in the allergy levels, which react whenever an allergen drifts past, and helper T cells in the lymph node, which boost your cells until HIV infects them. Click one to read about it.
 
 Cells move on their own once they arrive. Neutrophils and macrophages guard the area around the spot you sent them to, aim for where a germ is going rather than where it is, chase germs that slip past them if they can still catch them before the organ, and split up so they don't all chase the same germ. They won't swallow a live toxin bacterium that would kill them before they finish digesting it. While they wait or digest, they lean towards the nearest incoming germ. Mast cells edge towards the thickest crowd before each burst, and B cells edge towards germs of their type that are just out of range.
 
@@ -60,8 +116,24 @@ Cells move on their own once they arrive. Neutrophils and macrophages guard the 
 | Bacteria | Splits in two if left alone too long. |
 | Encapsulated bacteria | A slippery sugar capsule makes phagocytes slide off and halves NET damage, until antibodies coat it. |
 | Toxin bacteria | Poisons any cell that swallows it, pulses toxin at nearby cells and slowly drains the organ, until antibodies neutralise it. |
+| Virus, flu virus | Tiny and slippery. Many slip into a cell of the vessel wall and turn it into an infected cell, unless antibodies coat them first. |
+| Infected cell | Part of the vessel wall. Releases new viruses, then bursts and releases more. Only killer T cells can kill it. |
+| Drifted flu virus | Antibodies against last season's flu fit it at half strength. Killer T cells still recognise its infected cells. |
+| Herpes virus, hidden infected cell | Its infected cells hide their ID badges, so killer T cells can't see them. Only NK cells can kill them. |
+| HIV | Steers towards helper T cells and infects them: they stop helping and start releasing more HIV. |
+| Yeast | Buds a new yeast cell twice over and hurts the cell that holds it. |
+| Mould spore, mould hyphae | Spores sprout on the wall into branching hyphae that keep growing, shed new spores and drain the organ. Too big to swallow; NETs do triple damage to them. |
+| Blood fluke | A big, slow, tough worm. Neutrophils and macrophages only nibble it; eosinophils do full damage. |
+| Malaria parasite, infected red blood cell | The parasite gets into a red blood cell within seconds unless antibodies coat it, then bursts out as two more. Killer T cells can't help: red blood cells have no ID badges. Macrophages remove infected red cells. |
+| Allergen | Harmless, but sets off sensitised mast cells and raises inflammation. Macrophages clear it quietly; neutrophils add a little inflammation. |
+| Rogue T cell | One of your own cells, so phagocytes ignore it. Hurts the organ and raises inflammation. Regulatory T cells shut it down. |
+| Tumour cell, stealth tumour cell | Slow and tough, and divides twice. Killer T cells kill tumour cells once a dendritic cell has presented the antigen; only NK cells can kill the stealth ones. |
 
 Germ speed is drawn from a normal distribution, so every swarm spreads out a little differently.
+
+### Inflammation
+
+Levels 4-1 to 4-4, 4-6, 5-5 and 5-6 have an inflammation meter under the organ bar. Immune reactions raise it: a sensitised mast cell reacting to an allergen (the most), your own mast cell bursts, NETs, eosinophil bursts, neutrophils, allergens and rogue T cells reaching the organ, and in 5-5 and 5-6 every germ loose in the blood. It cools slowly on its own. Above the line at 60 it damages the organ, faster the higher it goes. Regulatory T cells are the answer: reactions inside their glow add only a third as much, and each one cools the meter.
 
 ## Difficulties
 
@@ -106,7 +178,7 @@ Every level is balanced by playing it thousands of times headlessly with four bo
 - **Casual:** a sloppy first-time player. It acts every few seconds (sometimes much later), often just guards the organ, sometimes taps a card without placing a signal, never upgrades and follows the tutorial's advice late.
 - **Spammer:** sends whatever is ready, wherever.
 
-Bots don't play like people, and different levels are hard for different play styles, so Fever Pitch and Booster Shot are tuned against the casual and average bots at once and use whichever setting is easier. On Fever Pitch the casual bot should win about 95% of 1-1 easing down to about 82% of 1-6, and the average bot 98% down to 90%. On Booster Shot both should almost always win. Only the expert has a real chance on Cytokine Storm (about one game in four). The latest numbers are in `balance-report.md`.
+Bots don't play like people, and different levels are hard for different play styles, so Fever Pitch and Booster Shot are tuned against the casual and average bots at once and use whichever setting is easier. On Fever Pitch the casual bot should win about 95% of 1-1 easing down to about 82% of 1-6, and the average bot 98% down to 90%. Each later world starts a little easier than the end of the one before, because it brings new cells to learn: the casual bot should win about 90% of 2-1 easing down to about 75% of the finale, 5-6, and the average bot 97% down to 88%. Where the two bots need different settings, the easier one wins, so several levels come out easier than that. On Booster Shot both should almost always win. Only the expert has a real chance on Cytokine Storm (about one game in four). The latest numbers are in `balance-report.md`.
 
 ### Simulation scripts
 
@@ -118,6 +190,7 @@ Bots don't play like people, and different levels are hard for different play st
 | `npx tsx sim/grid.ts --levels 1-5 --int 0.8,1,1.2` | Win rates over a grid of intensities. |
 | `npx tsx sim/trace.ts 1-4 fever expert 1000` | Plays one game and prints what happened, second by second. |
 | `npx tsx sim/idle.ts 1-3 average 20` | How often neutrophils and macrophages sit idle, or are busy digesting, while a germ is close by. |
+| `npx tsx sim/inflam.ts 4-2 casual 16` | Peak inflammation, time spent over the line and allergic reactions per game. |
 
 The simulation is deterministic (fixed 60 Hz step, seeded random numbers) and runs the exact same code as the game, so a seed always replays the same way.
 

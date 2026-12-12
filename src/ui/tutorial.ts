@@ -133,28 +133,34 @@ export class Tutorial {
       s.wait === 'next' ? h('button', { class: 'btn small', onclick: () => this.next() }, this.i === this.steps.length - 1 ? 'Let’s go!' : 'Next ›') : null,
       s.wait !== 'next' && s.soft ? h('button', { class: 'btn small ghost', style: 'margin-left:8px', onclick: () => this.next() }, 'Got it') : null,
     );
+    // measure the bubble first, so long texts are placed (and kept on screen) by their real height
+    bubble.style.visibility = 'hidden';
+    this.el.appendChild(bubble);
+    const bh = bubble.offsetHeight || 210;
     let bx = 600;
     let by = 360;
-    const side = s.side ?? (r ? (r.y > 450 ? 'above' : 'below') : 'center');
+    let side = s.side ?? (r ? (r.y > 450 ? 'above' : 'below') : 'center');
+    if (r && side === 'below' && r.y + r.h + 30 + bh > H - 20) side = 'above';
+    else if (r && side === 'above' && r.y - 30 - bh < 20) side = 'below';
     if (r && side !== 'center') {
       if (side === 'below') {
         bx = r.x + r.w / 2 - 210;
         by = r.y + r.h + 30;
       } else if (side === 'above') {
         bx = r.x + r.w / 2 - 210;
-        by = r.y - 30 - 190;
+        by = r.y - 30 - bh;
       } else if (side === 'left') {
         bx = r.x - 460;
-        by = r.y + r.h / 2 - 80;
+        by = r.y + r.h / 2 - bh / 2;
       } else {
         bx = r.x + r.w + 40;
-        by = r.y + r.h / 2 - 80;
+        by = r.y + r.h / 2 - bh / 2;
       }
-    }
+    } else if (side === 'center') by = (H - bh) / 2;
     bx = Math.max(20, Math.min(W - 440, bx));
-    by = Math.max(20, Math.min(H - 230, by));
+    by = Math.max(20, Math.min(H - bh - 20, by));
     bubble.style.left = bx + 'px';
     bubble.style.top = by + 'px';
-    this.el.appendChild(bubble);
+    bubble.style.visibility = '';
   }
 }

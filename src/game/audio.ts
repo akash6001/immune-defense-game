@@ -3,7 +3,8 @@ import { MusicEngine, type TrackId } from './music';
 
 type Sfx =
   | 'click' | 'spawn' | 'pop' | 'engulf' | 'kill' | 'netosis' | 'histamine' | 'organ'
-  | 'wave' | 'win' | 'lose' | 'antigen' | 'memory' | 'upgrade' | 'error' | 'toxin';
+  | 'wave' | 'win' | 'lose' | 'antigen' | 'memory' | 'upgrade' | 'error' | 'toxin'
+  | 'infect' | 'burst' | 'apoptosis' | 'blast' | 'allergy' | 'calm' | 'alarm';
 
 class AudioEngine {
   ctx: AudioContext | null = null;
@@ -152,6 +153,13 @@ class AudioEngine {
       case 'memory': [659, 784, 988, 1319].forEach((f, i) => this.tone(f, 0.4, 'sine', 0.1, 1, i * 0.1)); break;
       case 'upgrade': [523, 784].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.1, 1, i * 0.07)); break;
       case 'error': this.tone(160, 0.12, 'square', 0.05); break;
+      case 'infect': this.tone(620, 0.22, 'triangle', 0.05, 0.45); break;
+      case 'burst': this.noise(0.25, 0.12, 700, 1.2); this.tone(300, 0.2, 'triangle', 0.05, 0.6); break;
+      case 'apoptosis': [880, 660, 440].forEach((f, i) => this.tone(f, 0.16, 'sine', 0.05, 0.9, i * 0.05)); break;
+      case 'blast': this.noise(0.3, 0.14, 1200, 0.9); this.tone(200, 0.2, 'sawtooth', 0.03, 0.6); break;
+      case 'allergy': this.noise(0.4, 0.1, 1800, 0.7); break;
+      case 'calm': this.tone(392, 0.4, 'sine', 0.06, 1.25); break;
+      case 'alarm': [740, 560, 740, 560].forEach((f, i) => this.tone(f, 0.14, 'square', 0.035, 1, i * 0.16)); break;
     }
   }
 }

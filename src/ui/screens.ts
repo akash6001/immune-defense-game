@@ -353,7 +353,7 @@ export function openAbout(app: App) {
     { class: 'panel modal', style: 'width: 860px' },
     h('h2', null, 'About Immune Defense'),
     h('p', null, 'Your immune system is an army of specialised cells. Some, like neutrophils and macrophages, attack anything foreign straight away (the innate immune system). Others, like B cells and T cells, learn to recognise one specific germ and remember it for years (the adaptive immune system).'),
-    h('p', null, 'Every cell in this game behaves the way its real counterpart does: dendritic cells really do carry antigens to lymph nodes, antibodies really do coat germs so phagocytes can swallow them, and neutrophils really do burst into sticky DNA nets.'),
+    h('p', null, 'Every cell in this game behaves the way its real counterpart does: dendritic cells really do carry antigens to lymph nodes, antibodies really do coat germs so phagocytes can swallow them, neutrophils really do burst into sticky DNA nets, killer T cells really do make infected cells self-destruct, and regulatory T cells really do stop the immune system attacking pollen and your own body.'),
     h('p', null, 'Simplifications: real infections take hours or days, cells are far more numerous, and many more signals are involved. The game keeps the core ideas and leaves out the rest.'),
     h('div', { class: 'row', style: 'margin-top:20px' }, h('div', { class: 'spacer' }), h('button', { class: 'btn', onclick: () => back.remove() }, 'Close')),
   );

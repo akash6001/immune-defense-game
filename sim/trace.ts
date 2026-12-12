@@ -13,7 +13,7 @@ while (sim.state === 'playing' && sim.t < 900) {
   sim.step();
   for (const e of sim.events) {
     if (e.k === 'spawn' && !e.recruited) sent[e.type] = (sent[e.type] ?? 0) + 1;
-    if (e.k === 'organHit') console.log(`  t=${sim.t.toFixed(0)} organ hit ${e.dmg} at ${e.x.toFixed(0)},${e.y.toFixed(0)}`);
+    if (e.k === 'organHit') console.log(`  t=${sim.t.toFixed(0)} organ hit ${e.dmg.toFixed(1)} by ${e.type}`);
     if (e.k === 'antigen') console.log(`  t=${sim.t.toFixed(0)} antigen ${e.germ} -> ${e.level}`);
     if (e.k === 'wave') console.log(`  t=${sim.t.toFixed(0)} WAVE ${e.index + 1}`);
   }

@@ -6,7 +6,8 @@
 // germs). Different levels are hard for different play styles, so a level only counts as
 // fair when both of them usually win.
 //
-//   Fever Pitch     casual wins 95% of 1-1, easing down to 82% by 1-6; average wins 98% down to 90%
+//   Fever Pitch     casual wins 95% of 1-1, easing down to 82% by 1-6 and 75% by 5-6;
+//                   average wins 98% down to 90% by 1-6 and 88% by 5-6 (see the tables below)
 //   Booster Shot    casual wins 98% and average 99% everywhere
 //   Cytokine Storm  even the "expert" bot should win only about 25% of the time
 //
@@ -33,8 +34,20 @@ const only = opt('levels', '').split(',').filter(Boolean);
 const modes = opt('modes', 'fever,booster,storm').split(',') as DifficultyId[];
 
 /** Fever Pitch: both bots should usually win, a little less often as the world goes on. */
-const FEVER_CASUAL: Record<string, number> = { '1-1': 0.95, '1-2': 0.93, '1-3': 0.9, '1-4': 0.88, '1-5': 0.85, '1-6': 0.82 };
-const FEVER_AVERAGE: Record<string, number> = { '1-1': 0.98, '1-2': 0.97, '1-3': 0.96, '1-4': 0.94, '1-5': 0.92, '1-6': 0.9 };
+const FEVER_CASUAL: Record<string, number> = {
+  '1-1': 0.95, '1-2': 0.93, '1-3': 0.9, '1-4': 0.88, '1-5': 0.85, '1-6': 0.82,
+  '2-1': 0.9, '2-2': 0.88, '2-3': 0.87, '2-4': 0.85, '2-5': 0.84, '2-6': 0.82,
+  '3-1': 0.88, '3-2': 0.86, '3-3': 0.85, '3-4': 0.83, '3-5': 0.82, '3-6': 0.8,
+  '4-1': 0.87, '4-2': 0.86, '4-3': 0.84, '4-4': 0.83, '4-5': 0.81, '4-6': 0.8,
+  '5-1': 0.85, '5-2': 0.83, '5-3': 0.81, '5-4': 0.79, '5-5': 0.77, '5-6': 0.75,
+};
+const FEVER_AVERAGE: Record<string, number> = {
+  '1-1': 0.98, '1-2': 0.97, '1-3': 0.96, '1-4': 0.94, '1-5': 0.92, '1-6': 0.9,
+  '2-1': 0.97, '2-2': 0.96, '2-3': 0.95, '2-4': 0.94, '2-5': 0.93, '2-6': 0.92,
+  '3-1': 0.96, '3-2': 0.95, '3-3': 0.94, '3-4': 0.92, '3-5': 0.91, '3-6': 0.9,
+  '4-1': 0.95, '4-2': 0.94, '4-3': 0.93, '4-4': 0.92, '4-5': 0.91, '4-6': 0.9,
+  '5-1': 0.94, '5-2': 0.93, '5-3': 0.92, '5-4': 0.9, '5-5': 0.89, '5-6': 0.88,
+};
 /** Booster Shot: nearly always a win. */
 const BOOSTER_CASUAL = 0.98;
 const BOOSTER_AVERAGE = 0.99;
@@ -138,7 +151,8 @@ for (const lv of LEVELS) {
     console.log(`${lv.id} booster: scale ${best} (casual wants ${c.best}, average ${a.best}) | average ${pct(wa)} casual ${pct(wc)} spammer ${pct(ws)}`);
   }
   if (modes.includes('storm')) {
-    const { best, scan } = await find(evaluator(lv.id, 'storm', 'expert'), STORM_TARGET, 0.3, 3);
+    // storm scales the Fever Pitch intensity, so a level made easy on Fever needs room for a bigger scale
+    const { best, scan } = await find(evaluator(lv.id, 'storm', 'expert'), STORM_TARGET, 0.3, Math.max(3, 4 / (fever[lv.id] ?? 1)));
     (diffs[lv.id] ??= {}).storm = best;
     const e = await evaluator(lv.id, 'storm', 'expert')(best, seeds);
     const a = await evaluator(lv.id, 'storm', 'average')(best, seeds);
