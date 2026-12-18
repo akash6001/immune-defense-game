@@ -5,6 +5,7 @@ import { LEVELS, LEVEL_BY_ID, WORLDS } from '../data/levels';
 import { cellIcon, drawCell, drawGerm, germIcon, organIcon } from '../render/art';
 import { audio } from '../game/audio';
 import type { SaveData } from '../game/save';
+import { webglAvailable } from '../render/create';
 import { clear, h, img, modal, pips } from './dom';
 import { fullscreenLabel, offerFullscreen, toggleFullscreen } from './fullscreen';
 
@@ -376,6 +377,34 @@ export function openSettings(app: App, onClose?: () => void) {
     );
     body.appendChild(
       h('p', { style: 'font-size:15px;color:#9fb0d4' }, `Automatic picks the phone layout on small screens. ${app.phone ? 'The phone layout is on now.' : 'The desktop layout is on now.'}`),
+    );
+    body.appendChild(h('h3', null, 'Graphics'));
+    const graphics: [SaveData['settings']['renderer'], string][] = [
+      ['auto', webglAvailable() ? 'WebGL (smoother, cooler)' : 'WebGL (not in this browser)'],
+      ['canvas', 'Classic'],
+    ];
+    body.appendChild(
+      h(
+        'div',
+        { class: 'seg' },
+        graphics.map(([id, name]) =>
+          h(
+            'button',
+            {
+              class: 'opt' + (s.renderer === id ? ' on' : ''),
+              onclick: () => {
+                if (s.renderer === id) return;
+                s.renderer = id;
+                app.persist();
+                audio.play('click');
+                void app.applyRenderer();
+                draw();
+              },
+            },
+            name,
+          ),
+        ),
+      ),
     );
     body.appendChild(h('h3', null, 'Gameplay'));
     body.appendChild(toggle('Always show the range of B cells and mast cells', s.showRanges, (v) => (s.showRanges = v)));
