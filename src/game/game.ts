@@ -722,7 +722,8 @@ export class Game {
       if (el.textContent !== t) el.textContent = t;
     };
     text(live.hp, `HP ${Math.ceil(c.hp)} / ${Math.ceil(c.maxHp)}`);
-    text(live.life, c.resident ? 'lives here' : `${Math.max(0, Math.ceil(c.life - c.age))}s left`);
+    const bursts = !c.resident && (c.type === 'eosinophil' || c.type === 'mast') ? ` · ${c.charges} ${c.charges === 1 ? 'burst' : 'bursts'} left` : '';
+    text(live.life, c.resident ? 'lives here' : `${Math.max(0, Math.ceil(c.life - c.age))}s left${bursts}`);
     if (live.dismiss) text(live.dismiss, `Dismiss · +${this.sim.refund(c)} ATP`);
     if (live.up && cost !== null) live.up.classList.toggle('poor', this.sim.atp < cost);
   }

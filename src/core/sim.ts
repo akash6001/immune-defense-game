@@ -1,4 +1,4 @@
-import { CELLS, CELL_TUNING as CT, DIFFICULTIES, GERMS, GERM_ORDER, GERM_TUNING as GT, INFLAM, LATCH, antigenOfType, eats } from '../data/content';
+import { CELLS, CELL_TUNING as CT, DIFFICULTIES, GERMS, GERM_ORDER, GERM_TUNING as GT, INFLAM, LATCH, antigenOfType, eats, targetTier } from '../data/content';
 import { clamp, splitIntensity } from './math';
 import { Rng } from './rng';
 import type { CellType, DifficultyDef, DifficultyId, GermType, LevelDef } from './types';
@@ -9,6 +9,8 @@ export const MAX_ANTIGEN = 3;
 export const MEMORY_TAGS = 10;
 const MAX_GERMS = 150;
 const MAX_CELLS = 44;
+/** How far upstream of its chemokine signal a regulatory T cell sits. */
+const TREG_UPSTREAM = 70;
 
 const perGerm = <T>(v: T) => Object.fromEntries(GERM_ORDER.map((g) => [g, v])) as Record<GermType, T>;
 
@@ -130,6 +132,10 @@ export interface Cell {
   /** Helper T boosts for killer T cells and eosinophils. */
   buffKill: number;
   buffEo: number;
+  /** Timer for the hurt flash while a worm fights back. */
+  biteFx: number;
+  /** A regulatory T cell sent without a signal, which chooses (and may later change) its own spot. */
+  autoPost: boolean;
 }
 
 export interface Antibody {
@@ -404,8 +410,21 @@ export class Sim {
       ay = tmp.y;
     }
     const dcType = type === 'dendritic' ? this.chooseDcType(this.signal) : null;
+    let autoPost = false;
+    if (type === 'treg') {
+      if (!this.signal && !(focus && !focus.dead)) {
+        const spot = this.tregAutoSpot(null)!;
+        ax = spot.x;
+        ay = spot.y;
+        autoPost = true;
+      }
+      this.tregPost(ax, ay, tmp);
+      ax = tmp.x;
+      ay = tmp.y;
+    }
     this.signal = null;
     const c = this.makeCell(type, sx, sy, ax, ay);
+    c.autoPost = autoPost;
     if (dcType) c.antigen = dcType;
     c.invested = def.cost;
     if (type === 'neutrophil') this.addInflam(INFLAM.neutrophil, ax, ay);
@@ -467,6 +486,8 @@ export class Sim {
       calm: false,
       buffKill: 1,
       buffEo: 1,
+      biteFx: 0,
+      autoPost: false,
     };
     this.cells.push(c);
     this.cellById.set(c.id, c);
@@ -1371,10 +1392,12 @@ export class Sim {
   /**
    * Phagocyte targeting. A cell guards the area around its post, notices germs close to
    * itself (and near its path on the way there), and chases germs that have slipped past it
-   * if it can still catch them before they reach the organ. It prefers germs it can reach
-   * soonest, germs nearer the organ, and germs nobody else is chasing.
+   * if it can still catch them before they reach the organ. It goes for the lowest priority
+   * tier first (see TARGET_PRIORITY: small germs before worms), then prefers germs it can
+   * reach soonest, germs nearer the organ, and germs nobody else is chasing.
+   * `belowTier` limits the search to tiers below it (used to break off a worm for a bacterium).
    */
-  private findPhagoTarget(c: Cell, speed: number): Germ | null {
+  private findPhagoTarget(c: Cell, speed: number, belowTier = Infinity): Germ | null {
     const def = CELLS[c.type];
     const sense = c.arrived ? def.aggro * 1.15 : def.aggro * 0.8;
     const zone = def.aggro + 90;
@@ -1382,14 +1405,18 @@ export class Sim {
     const cp = this.vessel.project(c.x, c.y);
     const cProg = cp.s / this.vessel.paths[cp.path].endS;
     const focus = this.focusId ? this.germById.get(this.focusId) : undefined;
-    if (focus && !focus.dead && !focus.heldBy && this.canAffect(c, focus)) {
+    // the player's focus beats the priority tiers
+    if (focus && !focus.dead && !focus.heldBy && focus.id !== c.latch && this.canAffect(c, focus) && (belowTier === Infinity || targetTier(c.type, focus.type) < belowTier)) {
       const d = Math.hypot(focus.x - c.x, focus.y - c.y);
       if (d <= def.aggro * 1.4) return focus;
     }
     let best: Germ | null = null;
     let bs = Infinity;
+    let bt = Infinity;
     for (const g of this.germs) {
       if (g.dead || g.heldBy) continue;
+      const tier = targetTier(c.type, g.type);
+      if (tier >= belowTier || tier > bt) continue;
       const big = !!GERMS[g.type].big;
       if (big ? !this.latchable(c, g) : !this.edible(c, g)) continue;
       const dx = g.x - c.x;
@@ -1433,7 +1460,8 @@ export class Sim {
       if (g.id === c.target) score -= 25;
       // don't wander far from the post, except to stop a germ that got past
       if (c.arrived && !past) score += Math.max(0, da - zone) * 0.4;
-      if (score < bs) {
+      if (tier < bt || score < bs) {
+        bt = tier;
         bs = score;
         best = g;
       }
@@ -1460,11 +1488,28 @@ export class Sim {
         this.damageGerm(g, T.dps * dt * m, flash);
       }
     }
-    // clinging to something too big to swallow (hyphae, worms): attack it from outside
+    // clinging to something too big to swallow (hyphae, worms): attack it from outside,
+    // but break off when a germ that comes first (a lower priority tier) is within reach
     if (c.latch) {
       const g = this.germById.get(c.latch);
       if (!g || g.dead) c.latch = 0;
-      else {
+      else if (c.held.length < cap) {
+        const tier = targetTier(c.type, g.type);
+        c.retargetT -= dt;
+        if (tier > 0 && c.retargetT <= 0) {
+          c.retargetT = 0.25;
+          const better = this.findPhagoTarget(c, speed, tier);
+          if (better) {
+            c.latch = 0;
+            c.stateT = 0;
+            c.target = better.id;
+          }
+        }
+      }
+    }
+    if (c.latch) {
+      const g = this.germById.get(c.latch)!;
+      {
         this.cling(c, g, dt);
         c.biteT -= c.held.length ? 0 : dt;
         const flash = c.biteT <= 0;
@@ -1563,6 +1608,16 @@ export class Sim {
 
   /** Stay pressed against a germ's surface as it moves. */
   private cling(c: Cell, g: Germ, dt: number) {
+    // a worm fights back against the cells clinging to it
+    const bite = (GT[g.type] as { latchDps?: number }).latchDps ?? 0;
+    if (bite > 0) {
+      c.hp -= bite * dt;
+      c.biteFx -= dt;
+      if (c.biteFx <= 0) {
+        c.biteFx = 1;
+        c.flash = 0.15;
+      }
+    }
     const R = g.r + c.r - 3;
     const tx = g.x + Math.cos(c.latchA) * R;
     const ty = g.y + Math.sin(c.latchA) * R;
@@ -1830,49 +1885,117 @@ export class Sim {
   }
 
   /**
-   * Regulatory T cells settle where their calming glow covers the most trouble near their
-   * post: sensitised mast cells, rogue T cells, and over-eager neutrophils and mast cells.
+   * Regulatory T cells hold one spot instead of hopping from one mast cell to the next.
+   * Sent to a chemokine signal (or a selected germ), a regulatory T cell keeps a fixed offset
+   * from that spot for the rest of its life (see tregPost). Sent with no signal, it chooses a
+   * spot itself (tregAutoSpot) and only moves on when somewhere else clearly needs it more.
    */
   private treg(c: Cell, dt: number) {
-    c.actT -= dt;
-    if (c.actT <= 0) {
-      c.actT = 0.5;
-      const post = CT.treg.aggro + 120;
-      const R = this.tregRadius(c) * 0.8;
-      const pts: { x: number; y: number; w: number }[] = [];
-      for (const o of this.cells) {
-        if (o.dead || o === c) continue;
-        let w = 0;
-        if (o.resident && o.type === 'mast') w = 3;
-        else if (o.type === 'neutrophil' || o.type === 'mast' || o.type === 'eosinophil') w = this.inflamOn ? 0.4 : 0;
-        if (w && (o.x - c.ax) ** 2 + (o.y - c.ay) ** 2 <= post * post) pts.push({ x: o.x, y: o.y, w });
-      }
-      for (const g of this.germs) {
-        if (g.dead || g.type !== 'autoT') continue;
-        if ((g.x - c.ax) ** 2 + (g.y - c.ay) ** 2 <= post * post) pts.push({ x: g.x, y: g.y, w: 2.5 });
-      }
-      c.tx = c.ax;
-      c.ty = c.ay;
-      let best = 0;
-      for (const p of pts) {
-        let sx = 0;
-        let sy = 0;
-        let w = 0;
-        for (const q of pts) {
-          if ((q.x - p.x) ** 2 + (q.y - p.y) ** 2 > R * R) continue;
-          sx += q.x * q.w;
-          sy += q.y * q.w;
-          w += q.w;
-        }
-        const score = w - Math.hypot(p.x - c.ax, p.y - c.ay) / 300;
-        if (score > best) {
-          best = score;
-          c.tx = sx / w;
-          c.ty = sy / w;
+    if (c.autoPost) {
+      c.actT -= dt;
+      if (c.actT <= 0) {
+        c.actT = 2;
+        // Hysteresis: stay unless another spot has clearly more trouble than this one, so
+        // it doesn't shuttle between two mast cells of about the same worth.
+        const here = this.tregTrouble(c.ax, c.ay, c);
+        const spot = this.tregAutoSpot(c);
+        if (spot && spot.w >= here * 1.5 + 2 && Math.hypot(spot.x - c.ax, spot.y - c.ay) > 120) {
+          this.tregPost(spot.x, spot.y, tmp);
+          c.ax = tmp.x;
+          c.ay = tmp.y;
+          c.arrived = false;
         }
       }
     }
-    this.moveTo(c, c.tx, c.ty, dt, true, 1, c.tx !== c.ax || c.ty !== c.ay);
+    this.moveTo(c, c.ax, c.ay, dt, true);
+  }
+
+  /**
+   * Where a regulatory T cell sits for a signal at (x, y): a fixed offset of TREG_UPSTREAM
+   * upstream (towards where germs come from) and halfway in towards the middle of the vessel.
+   * Its glow then still covers the spot the player chose (a mast cell by the wall, say) while
+   * reaching further up the vessel, where allergens and rogue T cells arrive from, and it
+   * doesn't sit on top of the mast cell being pushed about.
+   */
+  tregPost(x: number, y: number, out: { x: number; y: number }) {
+    const pr = this.vessel.project(x, y);
+    const path = this.vessel.paths[pr.path];
+    // The offset is chosen once, here. Upstream and in towards the middle is the default;
+    // the other candidates (level with the signal, or downstream) win only when their glow
+    // would calm more trouble, such as a second mast cell just beyond the default's reach.
+    let best = -Infinity;
+    let bx = x;
+    let by = y;
+    for (const ds of [-TREG_UPSTREAM, 0, TREG_UPSTREAM]) {
+      const s = clamp(pr.s + ds, 0, path.endS);
+      const hw = path.hw[this.vessel.index(pr.path, s)];
+      const lim = Math.max(0, hw - CELLS.treg.radius - 12);
+      this.vessel.point(pr.path, s, clamp(pr.d * 0.5, -lim, lim), tmp);
+      const score = this.tregTrouble(tmp.x, tmp.y, null) + (ds < 0 ? 0.5 : ds === 0 ? 0.25 : 0);
+      if (score > best) {
+        best = score;
+        bx = tmp.x;
+        by = tmp.y;
+      }
+    }
+    out.x = bx;
+    out.y = by;
+  }
+
+  /** What a regulatory T cell's glow is worth at (x, y): sensitised mast cells, rogue T cells and inflaming cells it would calm. */
+  private tregTrouble(x: number, y: number, self: Cell | null): number {
+    const R = CT.treg.range * 0.8;
+    let w = 0;
+    for (const o of this.cells) {
+      if (o.dead || o === self) continue;
+      let k = 0;
+      if (o.resident && o.type === 'mast') k = 3;
+      else if (o.type === 'neutrophil' || o.type === 'mast' || o.type === 'eosinophil') k = this.inflamOn ? 0.4 : 0;
+      if (k && (o.x - x) ** 2 + (o.y - y) ** 2 <= R * R && !this.coveredByTreg(o.x, o.y, self)) w += k;
+    }
+    for (const g of this.germs) {
+      if (g.dead) continue;
+      const k = g.type === 'autoT' ? 2.5 : g.type === 'pollen' ? 0.5 : 0;
+      if (k && (g.x - x) ** 2 + (g.y - y) ** 2 <= R * R && !this.coveredByTreg(g.x, g.y, self)) w += k;
+    }
+    return w;
+  }
+
+  private coveredByTreg(x: number, y: number, self: Cell | null): boolean {
+    for (const t of this.cells) {
+      if (t === self || t.dead || t.type !== 'treg') continue;
+      const R = this.tregRadius(t) * 0.8;
+      if ((t.ax - x) ** 2 + (t.ay - y) ** 2 <= R * R) return true;
+    }
+    return false;
+  }
+
+  /**
+   * The spot a regulatory T cell sent with no signal chooses: the trouble spot (a sensitised
+   * mast cell, a rogue T cell, an allergen or an inflaming cell) whose surroundings hold the
+   * most trouble that no other regulatory T cell already covers; on a tie, the one nearer the
+   * organ. With nothing to calm yet, it waits three quarters of the way down the main vessel,
+   * where everything heading for the organ has to pass.
+   */
+  tregAutoSpot(self: Cell | null): { x: number; y: number; w: number } | null {
+    let best: { x: number; y: number; w: number } | null = null;
+    let bs = 0;
+    const consider = (x: number, y: number) => {
+      const w = this.tregTrouble(x, y, self);
+      if (w <= 0) return;
+      const pr = this.vessel.project(x, y);
+      const score = w + (pr.s / this.vessel.paths[pr.path].endS) * 0.5;
+      if (score > bs) {
+        bs = score;
+        best = { x, y, w };
+      }
+    };
+    for (const o of this.cells) if (!o.dead && o !== self && (o.resident || o.type === 'neutrophil' || o.type === 'mast' || o.type === 'eosinophil')) consider(o.x, o.y);
+    for (const g of this.germs) if (!g.dead && (g.type === 'autoT' || g.type === 'pollen')) consider(g.x, g.y);
+    if (best || self) return best;
+    const g = this.vessel.paths[0];
+    this.vessel.point(0, g.endS * 0.75, 0, tmp);
+    return { x: tmp.x, y: tmp.y, w: 0 };
   }
 
   /** A mast cell living in the tissue, armed with IgE against pollen: it reacts every time pollen comes near, unless calmed. */
@@ -2039,8 +2162,22 @@ export class Sim {
   }
 
   /**
-   * A dendritic cell commits to one antigen when it is sent: the germ type nearest the
-   * chemokine signal (or the selected germ). So the player chooses what it samples.
+   * How much a dendritic cell wants a germ's antigen: lower is better. Germs that really need
+   * an adaptive response (capsules, toxins, viruses, worms...) come before plain bacteria,
+   * yeast and spores, whose antigen barely helps. Within each group, antigens nobody has
+   * brought in yet (and no dendritic cell is already carrying) come first, then antigens with
+   * fewer levels. Distance and other dendritic cells heading for the same germ break ties.
+   */
+  dcPriority(a: GermType): number {
+    const have = this.antigen[a] + this.pending[a];
+    return have * 1000 + (adaptiveMatters(a) ? 0 : 2500);
+  }
+
+  /**
+   * The antigen a dendritic cell goes for when it is sent. A selected germ is the player's
+   * explicit choice. Otherwise, among the germs near the chemokine signal, it picks the type
+   * with the highest priority (see dcPriority), so a signal next to bacteria whose antigen is
+   * already known still sends it for the worm beside them that has none.
    */
   chooseDcType(signal: { x: number; y: number } | null): GermType | null {
     const need = (t: GermType) => this.antigen[t] + this.pending[t] < MAX_ANTIGEN;
@@ -2049,27 +2186,28 @@ export class Sim {
     if (fa && need(fa)) return fa;
     if (signal) {
       let best: GermType | null = null;
-      let bd = 240;
+      let bs = Infinity;
       for (const g of this.germs) {
         const a = this.agOf(g);
         if (g.dead || !a || !need(a)) continue;
         const d = Math.hypot(g.x - signal.x, g.y - signal.y);
-        if (d < bd) {
-          bd = d;
+        if (d > 240) continue;
+        const score = this.dcPriority(a) + d;
+        if (score < bs) {
+          bs = score;
           best = a;
         }
       }
       if (best) return best;
     }
-    // no hint from the player: pick a type that is on the field, favouring the germs that
-    // really need an adaptive response (capsules, toxins, viruses...), then the most numerous
+    // no hint from the player: pick the highest-priority type on the field, then the most numerous
     let bt: GermType | null = null;
     let bh = Infinity;
     for (const t of this.antigens) {
       if (!need(t)) continue;
       let count = 0;
       for (const g of this.germs) if (!g.dead && this.agOf(g) === t) count++;
-      const h = this.antigen[t] + this.pending[t] + (count ? 0 : 5) - (adaptiveMatters(t) ? 0.5 : 0) - count * 0.01;
+      const h = this.dcPriority(t) + (count ? 0 : 5000) - Math.min(count, 50);
       if (h < bh) {
         bh = h;
         bt = t;
@@ -2079,44 +2217,40 @@ export class Sim {
   }
 
   private findDcTarget(c: Cell): Germ | null {
-    // a dendritic cell whose germ type has left the field switches to another type it can help with
-    if (c.antigen && !this.germs.some((g) => !g.dead && this.agOf(g) === c.antigen)) {
-      const other = this.chooseDcType(null);
-      if (other && this.germs.some((g) => !g.dead && this.agOf(g) === other)) c.antigen = other;
-    }
-    const wanted = c.antigen && this.antigen[c.antigen] + this.pending[c.antigen] < MAX_ANTIGEN ? c.antigen : null;
     const useful = (g: Germ) => {
       if (g.dead) return false;
       const a = this.agOf(g);
-      if (!a) return false;
-      return wanted ? a === wanted : this.antigen[a] + this.pending[a] < MAX_ANTIGEN;
+      return !!a && this.antigen[a] + this.pending[a] < MAX_ANTIGEN;
     };
     const focus = this.focusId ? this.germById.get(this.focusId) : undefined;
     if (focus && useful(focus) && Math.hypot(focus.x - c.x, focus.y - c.y) <= CELLS.dendritic.aggro * 1.5) return focus;
+    // On the way to its post it looks around the post; once there, around itself.
+    const ox = c.arrived ? c.x : c.ax;
+    const oy = c.arrived ? c.y : c.ay;
+    const reach = c.arrived ? CELLS.dendritic.aggro : 190;
     let best: Germ | null = null;
     let bs = Infinity;
-    if (!c.arrived) {
-      for (const g of this.germs) {
-        if (!useful(g)) continue;
-        const d = Math.hypot(g.x - c.ax, g.y - c.ay);
-        if (d <= 190 && d < bs) {
-          bs = d;
-          best = g;
-        }
-      }
-      return best;
-    }
     for (const g of this.germs) {
       if (!useful(g)) continue;
       const a = this.agOf(g)!;
-      const have = this.antigen[a] + this.pending[a];
-      const d = Math.hypot(g.x - c.x, g.y - c.y);
-      if (d > CELLS.dendritic.aggro) continue;
-      const score = d + have * 150;
+      const d = Math.hypot(g.x - ox, g.y - oy);
+      if (d > reach) continue;
+      let score = this.dcPriority(a) + d;
+      // keep to the antigen it set out for when nothing better is in reach
+      if (a === c.antigen) score -= 120;
+      // don't send two dendritic cells to the same germ
+      for (const o of this.cells) if (o !== c && o.type === 'dendritic' && !o.dead && o.target === g.id) score += 150;
       if (score < bs) {
         bs = score;
         best = g;
       }
+    }
+    // what it is seeking now (shown under the cell)
+    if (best) c.antigen = this.agOf(best);
+    else if (c.antigen && !this.germs.some((g) => !g.dead && this.agOf(g) === c.antigen)) {
+      // its germ type has left the field: switch to another type it can help with
+      const other = this.chooseDcType(null);
+      if (other) c.antigen = other;
     }
     return best;
   }

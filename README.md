@@ -111,6 +111,10 @@ Some levels also have cells that **live in the tissue** and can't be sent or upg
 
 Cells move on their own once they arrive. Neutrophils and macrophages guard the area around the spot you sent them to, aim for where a germ is going rather than where it is, chase germs that slip past them if they can still catch them before the organ, and split up so they don't all chase the same germ. They won't swallow a live toxin bacterium that would kill them before they finish digesting it. While they wait or digest, they lean towards the nearest incoming germ. Mast cells edge towards the thickest crowd before each burst, and B cells edge towards germs of their type that are just out of range.
 
+Cells pick targets by priority (`TARGET_PRIORITY` in `src/data/content.ts`). Neutrophils and macrophages go for small germs they can swallow before a worm, and a cell clinging to a worm breaks off when a bacterium comes within reach. Dendritic cells go for the antigen that does the most good: germs that need an adaptive response before plain bacteria, yeast and spores, and among those, antigens nobody has brought in yet before ones already known. Two dendritic cells don't go for the same germ.
+
+A regulatory T cell holds one spot. Sent to a chemokine signal, it settles a fixed distance from it, usually a little upstream and in towards the middle of the vessel, so its glow covers the signal and reaches out to meet what's coming. Sent with no signal, it picks the spot with the most trouble that no other regulatory T cell covers (sensitised mast cells, rogue T cells, allergens), and only moves when somewhere else has clearly more.
+
 ### Germs
 
 | Germ | Threat |
@@ -125,7 +129,7 @@ Cells move on their own once they arrive. Neutrophils and macrophages guard the 
 | HIV | Steers towards helper T cells and infects them: they stop helping and start releasing more HIV. |
 | Yeast | Buds a new yeast cell twice over and hurts the cell that holds it. |
 | Mould spore, mould hyphae | Spores sprout on the wall into branching hyphae that keep growing, shed new spores and drain the organ. Too big to swallow; NETs do triple damage to them. |
-| Blood fluke | A big, slow, tough worm. Neutrophils and macrophages only nibble it; eosinophils do full damage. |
+| Blood fluke | A big, slow, tough worm. Neutrophils and macrophages only nibble it; eosinophils do full damage. Cells clinging to it slowly lose HP. |
 | Malaria parasite, infected red blood cell | The parasite gets into a red blood cell within seconds unless antibodies coat it, then bursts out as two more. Killer T cells can't help: red blood cells have no ID badges. Macrophages remove infected red cells. |
 | Allergen | Harmless, but sets off sensitised mast cells and raises inflammation. Macrophages clear it quietly; neutrophils add a little inflammation. |
 | Rogue T cell | One of your own cells, so phagocytes ignore it. Hurts the organ and raises inflammation. Regulatory T cells shut it down. |
@@ -144,6 +148,10 @@ Levels 4-1 to 4-4, 4-6, 5-5 and 5-6 have an inflammation meter under the organ b
 | **Booster Shot** | Gentler waves, extra ATP, quicker recharge and a sturdier organ. Almost always a win. |
 | **Fever Pitch** | The standard game, and forgiving: tuned so that even a sloppy first-time player usually wins, with later levels asking a little more. |
 | **Cytokine Storm** | Faster germs, scarce ATP, slow recharge, a fragile organ, and no help from immune memory. Very, very hard. |
+
+## Performance
+
+The game draws at most 60 frames a second, even on 120 Hz displays, and 30 on menus or while paused. The vessel walls, the most expensive thing on screen, are drawn into a cached image a dozen times a second rather than every frame. **Settings → Battery saver** goes further: 30 frames a second, normal pixel density on high-resolution screens and a slower-refreshing backdrop, for laptops that run warm.
 
 ## Music
 

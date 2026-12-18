@@ -62,7 +62,7 @@ export const GERM_TUNING = {
   yeast: { hp: 40, speed: 30, speedSd: 4, radius: 11, organDamage: 7, resist: 2, divideTime: 24, gens: 2 },
   spore: { hp: 10, speed: 32, speedSd: 5, radius: 6, organDamage: 3, resist: 0, germinateChance: 0.5 },
   hyphae: { hp: 150, speed: 0, speedSd: 0, radius: 22, organDamage: 0, resist: 0, grow: 2.5, maxGrow: 1.8, shedEvery: 10, organDrain: 0.06, netBonus: 3 },
-  fluke: { hp: 360, speed: 16, speedSd: 2, radius: 24, organDamage: 18, resist: 0 },
+  fluke: { hp: 360, speed: 16, speedSd: 2, radius: 24, organDamage: 18, resist: 0, latchDps: 2.5 },
   merozoite: { hp: 10, speed: 44, speedSd: 6, radius: 6, organDamage: 3, resist: 0, invade: [3, 6] },
   iRBC: { hp: 45, speed: 30, speedSd: 3, radius: 12, organDamage: 6, resist: 1, burstAfter: [16, 20], burst: 2 },
   pollen: { hp: 22, speed: 30, speedSd: 4, radius: 9, organDamage: 0, resist: 0, inflam: 8 },
@@ -76,6 +76,27 @@ export const LATCH: Partial<Record<GermType, Partial<Record<CellType, number>>>>
   hyphae: { neutrophil: 1, macrophage: 0.6 },
   fluke: { neutrophil: 0.25, macrophage: 0.25 },
 };
+
+/**
+ * Target priority, in one place: for each cell type, which germs it goes for first.
+ * Lower tiers come first. A cell only considers a higher tier when nothing in a lower tier
+ * is within its reach, and a cell busy with a higher-tier target breaks off when something
+ * in a lower tier comes within reach. Within a tier, the usual scoring decides (distance,
+ * how close the germ is to the organ, whether another cell is already on it, and so on).
+ * Germs not listed are tier 0.
+ */
+export const TARGET_PRIORITY: Partial<Record<CellType, Partial<Record<GermType, number>>>> = {
+  // Macrophages only nibble worms (a quarter damage) and are slow on mould: swallowing the
+  // small germs they kill outright comes first.
+  macrophage: { hyphae: 1, fluke: 2 },
+  // Neutrophils are made for mould (NETs hit hyphae hard) but only nibble worms.
+  neutrophil: { fluke: 2 },
+};
+
+/** A cell's priority tier for a germ (0 comes first). */
+export function targetTier(c: CellType, g: GermType): number {
+  return TARGET_PRIORITY[c]?.[g] ?? 0;
+}
 
 /** Inflammation (0-100) added by each kind of event, on levels with the inflammation meter. */
 export const INFLAM = {
@@ -648,7 +669,8 @@ export const GERMS: Record<GermType, GermDef> = {
       { label: 'Base HP', value: `${G.fluke.hp}` },
       { label: 'Speed', value: `${G.fluke.speed} (varies ±${G.fluke.speedSd})` },
       { label: 'Organ damage', value: `${G.fluke.organDamage}` },
-      { label: 'Special', value: 'Too big to swallow: neutrophils and macrophages only nibble it (a quarter of their usual damage). Eosinophils do full damage, and more when antibodies coat it.' },
+      { label: 'Special', value: 'Too big to swallow: neutrophils and macrophages only nibble it (a quarter of their usual damage), and go for smaller germs first. Eosinophils do full damage, and more when antibodies coat it.' },
+      { label: 'Fights back', value: `Cells clinging to it lose ${G.fluke.latchDps} HP per second` },
     ],
   },
   merozoite: {

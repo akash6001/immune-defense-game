@@ -298,6 +298,13 @@ export function openSettings(app: App, onClose?: () => void) {
     body.appendChild(h('h3', null, 'Gameplay'));
     body.appendChild(toggle('Always show the range of B cells and mast cells', s.showRanges, (v) => (s.showRanges = v)));
     body.appendChild(
+      toggle('Battery saver: fewer frames a second and a lower resolution, so the computer runs cooler', s.batterySaver, (v) => {
+        s.batterySaver = v;
+        app.renderer.setSaver(v);
+        app.layout();
+      }),
+    );
+    body.appendChild(
       toggle('Testing mode: unlock all levels', s.unlockAll, (v) => {
         s.unlockAll = v;
         app.refresh();

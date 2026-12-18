@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.sim.json",
+    "test": "tsx --test sim/behaviour.test.ts",
     "sim": "tsx sim/run.ts",
     "tune": "tsx sim/tune.ts"
   },

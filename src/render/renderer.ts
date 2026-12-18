@@ -117,6 +117,18 @@ export class Renderer {
   w = 0;
   h = 0;
   private bg: HTMLCanvasElement | null = null;
+  /**
+   * The background and the vessel, drawn together into one canvas and redrawn only a few
+   * times a second. The vessel walls are the most expensive thing on screen (five soft
+   * full-screen layers), but they wobble slowly, so redrawing them every frame was wasted work.
+   */
+  private scene: HTMLCanvasElement | null = null;
+  private sceneVessel: Vessel | null = null;
+  private sceneT = -Infinity;
+  /** Battery saver: draw at 1x pixel density and refresh the vessel less often. */
+  saver = false;
+  private shakeX = 0;
+  private shakeY = 0;
   private layer: HTMLCanvasElement | null = null;
   private lctx: CanvasRenderingContext2D | null = null;
   private particles: Particle[] = [];
@@ -133,7 +145,7 @@ export class Renderer {
   }
 
   resize() {
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = this.saver ? 1 : Math.min(2, window.devicePixelRatio || 1);
     this.w = window.innerWidth;
     this.h = window.innerHeight;
     this.canvas.width = Math.round(this.w * this.dpr);
@@ -144,6 +156,13 @@ export class Renderer {
     this.ox = (this.w - WORLD_W * this.scale) / 2;
     this.oy = (this.h - WORLD_H * this.scale) / 2;
     this.bg = null;
+    this.scene = null;
+  }
+
+  setSaver(on: boolean) {
+    if (this.saver === on) return;
+    this.saver = on;
+    this.resize();
   }
 
   toWorld(clientX: number, clientY: number) {
@@ -154,21 +173,20 @@ export class Renderer {
     return { x: x * this.scale + this.ox, y: y * this.scale + this.oy };
   }
 
+  /** Picks this frame's screen-shake offset (call once per frame, before drawing). */
+  private rollShake() {
+    this.shakeX = this.shake > 0 ? (Math.random() - 0.5) * this.shake * 6 : 0;
+    this.shakeY = this.shake > 0 ? (Math.random() - 0.5) * this.shake * 6 : 0;
+  }
+
   private worldTransform() {
     const k = this.dpr * this.scale;
-    let sx = 0;
-    let sy = 0;
-    if (this.shake > 0) {
-      sx = (Math.random() - 0.5) * this.shake * 6;
-      sy = (Math.random() - 0.5) * this.shake * 6;
-    }
-    this.ctx.setTransform(k, 0, 0, k, this.dpr * (this.ox + sx), this.dpr * (this.oy + sy));
+    this.ctx.setTransform(k, 0, 0, k, this.dpr * (this.ox + this.shakeX), this.dpr * (this.oy + this.shakeY));
   }
 
   // ------------------------------------------------------------ background
 
-  private drawBackground() {
-    const ctx = this.ctx;
+  private drawBackground(ctx: CanvasRenderingContext2D) {
     if (!this.bg) {
       const c = document.createElement('canvas');
       c.width = this.canvas.width;
@@ -199,6 +217,37 @@ export class Renderer {
     ctx.drawImage(this.bg, 0, 0);
   }
 
+  /** Draws the background and vessel from the cached scene, refreshing it a few times a second. */
+  private drawScene(v: Vessel, t: number) {
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    if (!this.scene || this.scene.width !== W || this.scene.height !== H) {
+      this.scene = document.createElement('canvas');
+      this.scene.width = W;
+      this.scene.height = H;
+      this.sceneT = -Infinity;
+    }
+    // The walls move under 8 px a second, so 12 refreshes a second (6 in battery saver)
+    // look the same as 60 or 120.
+    const hz = this.saver ? 6 : 12;
+    if (this.sceneVessel !== v || t < this.sceneT || t - this.sceneT >= 1 / hz) {
+      const sc = this.scene.getContext('2d')!;
+      this.drawBackground(sc);
+      const k = this.dpr * this.scale;
+      sc.setTransform(k, 0, 0, k, this.dpr * this.ox, this.dpr * this.oy);
+      this.drawVessel(sc, v, t);
+      this.sceneVessel = v;
+      this.sceneT = t;
+    }
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (this.shakeX || this.shakeY) {
+      ctx.fillStyle = '#03060f';
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.drawImage(this.scene, this.shakeX * this.dpr, this.shakeY * this.dpr);
+  }
+
   // ------------------------------------------------------------ vessel
 
   /**
@@ -206,8 +255,7 @@ export class Renderer {
    * at `alpha`. Overlapping shapes (a branch and the main vessel share walls) therefore
    * never look doubled.
    */
-  private withLayer(alpha: number, draw: (c: CanvasRenderingContext2D) => void) {
-    const main = this.ctx;
+  private withLayer(main: CanvasRenderingContext2D, alpha: number, draw: (c: CanvasRenderingContext2D) => void) {
     if (!this.layer || this.layer.width !== this.canvas.width || this.layer.height !== this.canvas.height) {
       this.layer = document.createElement('canvas');
       this.layer.width = this.canvas.width;
@@ -228,8 +276,7 @@ export class Renderer {
     main.restore();
   }
 
-  drawVessel(v: Vessel, t: number) {
-    const ctx = this.ctx;
+  private drawVessel(ctx: CanvasRenderingContext2D, v: Vessel, t: number) {
     const WALL = 22;
     // The walls wobble as a function of position (not of distance along a path), so a
     // branch and the main vessel move identically where they share a wall.
@@ -298,7 +345,7 @@ export class Renderer {
       c.lineTo(p[(n - 1) * 2], p[(n - 1) * 2 + 1]);
     };
     // 1. wall bands
-    this.withLayer(0.55, (c) => {
+    this.withLayer(ctx, 0.55, (c) => {
       c.fillStyle = 'rgb(40,86,170)';
       for (const p of polys) {
         smoothPoly(c, p.outer);
@@ -306,7 +353,7 @@ export class Renderer {
       }
     });
     // 2. soft outer glow along the walls
-    this.withLayer(0.18, (c) => {
+    this.withLayer(ctx, 0.18, (c) => {
       c.strokeStyle = 'rgb(120,180,255)';
       c.lineWidth = 30;
       for (const p of polys)
@@ -316,7 +363,7 @@ export class Renderer {
         }
     });
     // 3. endothelial cell nuclei lining the wall
-    this.withLayer(0.35, (c) => {
+    this.withLayer(ctx, 0.35, (c) => {
       c.fillStyle = 'rgb(170,215,255)';
       v.paths.forEach((g) => {
         const last = g.joinPath >= 0 ? Math.round(g.joinS / 5) - 6 : g.n;
@@ -340,7 +387,7 @@ export class Renderer {
       });
     });
     // 4. bright lumen edge: a wide soft line and a crisp core
-    this.withLayer(0.35, (c) => {
+    this.withLayer(ctx, 0.35, (c) => {
       c.strokeStyle = 'rgb(110,175,255)';
       c.lineWidth = 9;
       for (const p of polys)
@@ -349,7 +396,7 @@ export class Renderer {
           c.stroke();
         }
     });
-    this.withLayer(0.85, (c) => {
+    this.withLayer(ctx, 0.85, (c) => {
       c.strokeStyle = 'rgb(170,215,255)';
       c.lineWidth = 2.6;
       for (const p of polys)
@@ -630,10 +677,10 @@ export class Renderer {
     this.shake = Math.max(0, this.shake - dt * 2);
     this.organHit = Math.max(0, this.organHit - dt);
     this.vignette = Math.max(0, this.vignette - dt * 0.8);
-    this.drawBackground();
-    this.worldTransform();
+    this.rollShake();
     const v = sim.vessel;
-    this.drawVessel(v, t);
+    this.drawScene(v, t);
+    this.worldTransform();
     this.drawRbcs(v, dt, t);
 
     // NETs under everything
@@ -1062,9 +1109,9 @@ export class Renderer {
       }
     }
     const v = this.menuVessel;
-    this.drawBackground();
+    this.rollShake();
+    this.drawScene(v, t);
     this.worldTransform();
-    this.drawVessel(v, t);
     this.drawRbcs(v, dt, t);
     const g = v.paths[0];
     for (const d of this.deco) {
