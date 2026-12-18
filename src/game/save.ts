@@ -14,6 +14,8 @@ export interface SaveData {
     musicVolume: number;
     unlockAll: boolean;
     showRanges: boolean;
+    /** Fewer frames, 1x pixel density and a slower-refreshing backdrop, to save battery and heat. */
+    batterySaver: boolean;
   };
 }
 
@@ -25,7 +27,7 @@ function fresh(): SaveData {
     stars: {},
     memory: [],
     tutorialDone: {},
-    settings: { difficulty: 'fever', music: true, sfx: true, volume: 0.6, musicVolume: 0.8, unlockAll: false, showRanges: false },
+    settings: { difficulty: 'fever', music: true, sfx: true, volume: 0.6, musicVolume: 0.8, unlockAll: false, showRanges: false, batterySaver: false },
   };
 }
 
