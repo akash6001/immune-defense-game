@@ -7,6 +7,7 @@ import { cellIcon, germIcon, organIcon } from '../render/art';
 import type { ViewState } from '../render/renderer';
 import { clear, h, img, modal, pips } from '../ui/dom';
 import { openGuide, openSettings } from '../ui/screens';
+import { fullscreenLabel, offerFullscreen, toggleFullscreen } from '../ui/fullscreen';
 import { Tutorial, type TutRect, type TutStep } from '../ui/tutorial';
 import { audio } from './audio';
 
@@ -932,6 +933,7 @@ export class Game {
         h('button', { class: 'btn', onclick: () => this.app.startLevel(this.level.id) }, 'Restart level'),
         h('button', { class: 'btn', onclick: () => openGuide(this.app) }, 'Cell guide'),
         h('button', { class: 'btn', onclick: () => openSettings(this.app, () => (this.view.showRanges = this.app.save.settings.showRanges)) }, 'Settings'),
+        offerFullscreen() ? h('button', { class: 'btn fs-btn', onclick: () => toggleFullscreen(this.root) }, fullscreenLabel()) : null,
         h('button', { class: 'btn ghost', onclick: () => this.app.showMap() }, 'Quit to world map'),
       ),
     );

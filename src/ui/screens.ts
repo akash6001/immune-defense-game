@@ -6,6 +6,7 @@ import { cellIcon, drawCell, drawGerm, germIcon, organIcon } from '../render/art
 import { audio } from '../game/audio';
 import type { SaveData } from '../game/save';
 import { clear, h, img, modal, pips } from './dom';
+import { fullscreenLabel, offerFullscreen, toggleFullscreen } from './fullscreen';
 
 // ------------------------------------------------------------------ helpers
 
@@ -70,7 +71,14 @@ export function renderHome(app: App) {
           h('button', { class: 'btn', onclick: () => app.startLevel('1-1', true) }, '?  How to Play'),
           h('button', { class: 'btn', onclick: () => openSettings(app) }, '⚙  Settings'),
         ),
-        h('div', { class: 'pair' }, h('button', { class: 'btn ghost small', onclick: () => openAbout(app) }, 'ⓘ  About')),
+        h(
+          'div',
+          { class: 'pair' },
+          h('button', { class: 'btn ghost small', onclick: () => openAbout(app) }, 'ⓘ  About'),
+          offerFullscreen()
+            ? h('button', { class: 'btn ghost small fs-btn', onclick: () => toggleFullscreen(app.overlay) }, fullscreenLabel())
+            : null,
+        ),
       ),
       h(
         'div',
