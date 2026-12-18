@@ -18,3 +18,10 @@ export function wantsPhone(pref: 'auto' | 'phone' | 'desktop', w: number, h: num
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   return short <= 540 || (coarse && short <= 640);
 }
+
+/** A phone held upright: the game asks to be turned sideways, since it plays in landscape only. */
+export function needsTurning(w: number, h: number): boolean {
+  if (h <= w) return false;
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  return coarse && w <= 640;
+}

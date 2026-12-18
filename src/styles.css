@@ -469,3 +469,17 @@ button, .card, .node, .entry, .tab, .opt, .diff { -webkit-tap-highlight-color: t
 .portrait .toasts { top: 114px; left: 96px; }
 /* the portrait bars are solid already, so the desktop bands that reach past the stage aren't needed */
 .portrait .hud-top::before, .portrait .hud-bottom::before { display: none; }
+
+/* ---------- a phone held upright: ask for it to be turned sideways ---------- */
+.turn-note {
+  position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 32px; text-align: center; background: #030714; color: #e8f1ff; font-family: var(--font);
+}
+.turn-phone {
+  width: 56px; height: 96px; border: 4px solid #7ee8f5; border-radius: 12px; margin-bottom: 18px; position: relative;
+  box-shadow: 0 0 24px rgba(126, 232, 245, 0.35); animation: turnPhone 2.4s ease-in-out infinite;
+}
+.turn-phone::after { content: ''; position: absolute; left: 50%; bottom: 6px; width: 14px; height: 4px; margin-left: -7px; border-radius: 2px; background: #7ee8f5; }
+@keyframes turnPhone { 0%, 25% { transform: rotate(0deg); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0deg); } }
+.turn-title { font-size: 24px; font-weight: 800; }
+.turn-text { font-size: 16px; color: #b8c7e6; max-width: 320px; line-height: 1.4; }
