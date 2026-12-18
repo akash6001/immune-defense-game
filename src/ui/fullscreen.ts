@@ -30,7 +30,14 @@ export function fullscreenLabel(): string {
 export function toggleFullscreen(stage: HTMLElement) {
   if (document.fullscreenEnabled) {
     if (isFullscreen()) void document.exitFullscreen().catch(() => {});
-    else void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => showHomeScreenHelp(stage));
+    else
+      void document.documentElement
+        .requestFullscreen({ navigationUI: 'hide' })
+        // the game plays sideways on phones, so hold it there where the browser allows (Android)
+        .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+        .catch(() => {
+          if (!isFullscreen()) showHomeScreenHelp(stage);
+        });
     return;
   }
   showHomeScreenHelp(stage);

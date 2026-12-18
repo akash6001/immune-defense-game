@@ -132,7 +132,7 @@ export class Game {
   }
 
   get paused() {
-    return this.userPaused || this.modalPaused || this.tutPaused || this.ended;
+    return this.userPaused || this.modalPaused || this.tutPaused || this.ended || this.app.turnPhone;
   }
 
   // ------------------------------------------------------------------ HUD

@@ -6,7 +6,7 @@ import { LEVEL_BY_ID, WORLDS } from './data/levels';
 import { Renderer } from './render/renderer';
 import { clear, h } from './ui/dom';
 import { renderHome, renderMap } from './ui/screens';
-import { PHONE_SHORT, PORTRAIT_COL, PORTRAIT_HINT, PORTRAIT_TOP, PORTRAIT_UNDER, wantsPhone } from './ui/phone';
+import { PHONE_SHORT, PORTRAIT_COL, PORTRAIT_HINT, PORTRAIT_TOP, PORTRAIT_UNDER, needsTurning, wantsPhone } from './ui/phone';
 
 export class App {
   save: SaveData;
@@ -24,6 +24,9 @@ export class App {
   /** True when the phone layout is in use, and whether the screen is portrait. */
   phone = false;
   portrait = false;
+  /** A phone held upright: play is paused until it is turned sideways. */
+  turnPhone = false;
+  private turnNote!: HTMLElement;
   /** The stage's size in its own units: 1600 x 900 on desktop, the screen's shape on phones. */
   stageW = 1600;
   stageH = 900;
@@ -49,6 +52,14 @@ export class App {
     this.overlay = h('div', { class: 'layer', style: 'position:absolute;inset:0' });
     this.stage.append(this.screen, this.overlay);
     root.appendChild(this.stage);
+    this.turnNote = h(
+      'div',
+      { class: 'turn-note', style: 'display:none' },
+      h('div', { class: 'turn-phone' }),
+      h('div', { class: 'turn-title' }, 'Turn your phone sideways'),
+      h('div', { class: 'turn-text' }, 'Immune Defense plays in landscape. The game is paused until you turn it.'),
+    );
+    document.body.appendChild(this.turnNote);
     this.layout();
     window.addEventListener('resize', () => this.layout());
     window.addEventListener('orientationchange', () => setTimeout(() => this.layout(), 250));
@@ -79,6 +90,9 @@ export class App {
     const wasPortrait = this.portrait;
     const oldW = this.stageW;
     const oldH = this.stageH;
+    // phones play sideways only: held upright, the game pauses behind a note asking to turn the phone
+    this.turnPhone = needsTurning(w, h);
+    this.turnNote.style.display = this.turnPhone ? '' : 'none';
     this.phone = wantsPhone(this.save.settings.layout, w, h);
     this.portrait = this.phone && h > w;
     document.body.classList.toggle('phone', this.phone);
