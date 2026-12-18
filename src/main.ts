@@ -6,6 +6,7 @@ import { LEVEL_BY_ID, WORLDS } from './data/levels';
 import { Renderer } from './render/renderer';
 import { clear, h } from './ui/dom';
 import { renderHome, renderMap } from './ui/screens';
+import { PHONE_SHORT, PORTRAIT_COL, PORTRAIT_HINT, PORTRAIT_TOP, PORTRAIT_UNDER, wantsPhone } from './ui/phone';
 
 export class App {
   save: SaveData;
@@ -20,6 +21,16 @@ export class App {
   readonly audio = audio;
   mode: 'home' | 'map' | 'game' = 'home';
   mapWorld = 0;
+  /** True when the phone layout is in use, and whether the screen is portrait. */
+  phone = false;
+  portrait = false;
+  /** The stage's size in its own units: 1600 x 900 on desktop, the screen's shape on phones. */
+  stageW = 1600;
+  stageH = 900;
+  private uiScale = 1;
+  private uiLeft = 0;
+  private uiTop = 0;
+  private started = false;
   private last = performance.now();
   private t = 0;
 
@@ -40,11 +51,13 @@ export class App {
     root.appendChild(this.stage);
     this.layout();
     window.addEventListener('resize', () => this.layout());
+    window.addEventListener('orientationchange', () => setTimeout(() => this.layout(), 250));
     canvas.addEventListener('pointerdown', (e) => {
       audio.unlock();
       if (this.mode === 'game' && this.game) {
         const p = this.renderer.toWorld(e.clientX, e.clientY);
-        this.game.pointerDown(p.x, p.y);
+        // a fingertip covers far more of the world than a mouse pointer, so taps pick from further away
+        this.game.pointerDown(p.x, p.y, e.pointerType === 'touch' || e.pointerType === 'pen' ? this.touchSlop() : 0);
       }
     });
     canvas.addEventListener('pointermove', (e) => {
@@ -55,20 +68,90 @@ export class App {
     });
     window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
     this.showHome();
+    this.started = true;
     requestAnimationFrame((ts) => this.loop(ts));
   }
 
   layout() {
-    this.renderer.resize();
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const wasPhone = this.phone;
+    const wasPortrait = this.portrait;
+    const oldW = this.stageW;
+    const oldH = this.stageH;
+    this.phone = wantsPhone(this.save.settings.layout, w, h);
+    this.portrait = this.phone && h > w;
+    document.body.classList.toggle('phone', this.phone);
+    document.body.classList.toggle('portrait', this.portrait);
+    document.body.classList.toggle('landscape', this.phone && !this.portrait);
     const r = this.renderer;
-    this.stage.style.transform = `translate(${r.ox}px, ${r.oy}px) scale(${r.scale})`;
+    if (this.phone) {
+      // The UI gets its own scale, so text and buttons stay big enough to read and tap,
+      // and the stage covers the whole screen instead of a letterboxed 16:9 box.
+      const k = Math.min(w, h) / PHONE_SHORT;
+      this.uiScale = k;
+      this.stageW = w / k;
+      this.stageH = h / k;
+      this.uiLeft = 0;
+      this.uiTop = 0;
+      r.setView(
+        this.portrait
+          ? { rotate: true, left: PORTRAIT_COL * k, right: 0, top: PORTRAIT_TOP * k, bottom: PORTRAIT_HINT * k, underLeft: PORTRAIT_UNDER }
+          : { rotate: false, left: 0, right: 0, top: 0, bottom: 0, underLeft: 0 },
+      );
+    } else {
+      r.setView({ rotate: false, left: 0, right: 0, top: 0, bottom: 0, underLeft: 0 });
+      this.uiScale = r.scale;
+      this.stageW = 1600;
+      this.stageH = 900;
+      this.uiLeft = r.ox;
+      this.uiTop = r.oy;
+    }
+    const st = this.stage.style;
+    st.width = `${this.stageW}px`;
+    st.height = `${this.stageH}px`;
+    st.setProperty('--stage-w', `${this.stageW}px`);
+    st.setProperty('--stage-h', `${this.stageH}px`);
+    st.transform = `translate(${this.uiLeft}px, ${this.uiTop}px) scale(${this.uiScale})`;
     // How far the window reaches past the stage on each side, in stage pixels (for the HUD bands).
-    this.stage.style.setProperty('--bx', `${Math.ceil(r.ox / r.scale) + 1}px`);
-    this.stage.style.setProperty('--by', `${Math.ceil(r.oy / r.scale) + 1}px`);
+    // A phone's stage already covers the whole screen.
+    st.setProperty('--bx', `${Math.ceil(this.uiLeft / this.uiScale) + 1}px`);
+    st.setProperty('--by', `${Math.ceil(this.uiTop / this.uiScale) + 1}px`);
+    // screens laid out for a particular shape are drawn again when the shape changes
+    const shapeChanged = wasPhone !== this.phone || wasPortrait !== this.portrait;
+    const sizeChanged = Math.abs(oldW - this.stageW) > 1 || Math.abs(oldH - this.stageH) > 1;
+    if (this.started && (shapeChanged || sizeChanged)) {
+      if (this.mode === 'map') renderMap(this, this.mapWorld);
+      else if (this.mode === 'game' && this.game) this.game.onLayout();
+    }
   }
 
+  /** Where the stage sits on screen and how much it is scaled, for turning screen points into stage points. */
   stageRect() {
-    return { left: this.renderer.ox, top: this.renderer.oy, scale: this.renderer.scale };
+    return { left: this.uiLeft, top: this.uiTop, scale: this.uiScale };
+  }
+
+  /** A world point in stage coordinates (the two differ on phones, and the world may be turned). */
+  worldToStage(x: number, y: number) {
+    const p = this.renderer.toScreen(x, y);
+    return { x: (p.x - this.uiLeft) / this.uiScale, y: (p.y - this.uiTop) / this.uiScale };
+  }
+
+  /** How many stage units one world unit covers. */
+  worldScaleOnStage() {
+    return this.renderer.scale / this.uiScale;
+  }
+
+  /** A rectangle in world units, as the rectangle it covers on the stage. */
+  worldRectToStage(x: number, y: number, w: number, h: number) {
+    const a = this.worldToStage(x, y);
+    const b = this.worldToStage(x + w, y + h);
+    return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y) };
+  }
+
+  /** Extra pick distance for a touch, in world units: about 12 CSS px on screen. */
+  touchSlop() {
+    return Math.min(40, 12 / this.renderer.scale);
   }
 
   persist() {

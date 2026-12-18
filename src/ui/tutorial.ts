@@ -31,7 +31,12 @@ export class Tutorial {
   constructor(
     private stage: HTMLElement,
     private steps: TutStep[],
-    private hooks: { setPaused: (p: boolean) => void; onFinish: () => void },
+    private hooks: {
+      setPaused: (p: boolean) => void;
+      onFinish: () => void;
+      /** The stage's size, and whether it is a portrait phone (cards down the left edge, organ at the bottom). */
+      geometry?: () => { w: number; h: number; portrait: boolean };
+    },
   ) {
     this.el = h('div', { class: 'tut' });
     stage.appendChild(this.el);
@@ -75,8 +80,9 @@ export class Tutorial {
     this.hooks.setPaused(s.pause !== false);
     this.el.innerHTML = '';
     const r = s.target ? s.target() : null;
-    const W = 1600;
-    const H = 900;
+    const geo = this.hooks.geometry?.() ?? { w: 1600, h: 900, portrait: false };
+    const W = geo.w;
+    const H = geo.h;
     if (!s.soft) {
       let hole = '';
       if (r) {
@@ -137,28 +143,39 @@ export class Tutorial {
     bubble.style.visibility = 'hidden';
     this.el.appendChild(bubble);
     const bh = bubble.offsetHeight || 210;
-    let bx = 600;
+    const bw = bubble.offsetWidth || 420;
+    let bx = (W - bw) / 2;
     let by = 360;
-    let side = s.side ?? (r ? (r.y > 450 ? 'above' : 'below') : 'center');
+    let side = s.side ?? (r ? (r.y > H / 2 ? 'above' : 'below') : 'center');
+    if (r && geo.portrait) {
+      // The world is turned on a portrait phone: what was to the left (towards the organ)
+      // is now below, and the cards run down the left edge, so their bubbles go beside them.
+      if (r.x + r.w < W * 0.3 && (side === 'below' || side === 'above')) side = 'right';
+      else if (side === 'left') side = 'below';
+      else if (side === 'right') side = 'above';
+    }
+    if (r && side === 'right' && r.x + r.w + 40 + bw > W - 10) side = r.y > H / 2 ? 'above' : 'below';
+    if (r && side === 'left' && r.x - 40 - bw < 10) side = r.y > H / 2 ? 'above' : 'below';
     if (r && side === 'below' && r.y + r.h + 30 + bh > H - 20) side = 'above';
     else if (r && side === 'above' && r.y - 30 - bh < 20) side = 'below';
     if (r && side !== 'center') {
       if (side === 'below') {
-        bx = r.x + r.w / 2 - 210;
+        bx = r.x + r.w / 2 - bw / 2;
         by = r.y + r.h + 30;
       } else if (side === 'above') {
-        bx = r.x + r.w / 2 - 210;
+        bx = r.x + r.w / 2 - bw / 2;
         by = r.y - 30 - bh;
       } else if (side === 'left') {
-        bx = r.x - 460;
+        bx = r.x - 40 - bw;
         by = r.y + r.h / 2 - bh / 2;
       } else {
         bx = r.x + r.w + 40;
         by = r.y + r.h / 2 - bh / 2;
       }
     } else if (side === 'center') by = (H - bh) / 2;
-    bx = Math.max(20, Math.min(W - 440, bx));
-    by = Math.max(20, Math.min(H - bh - 20, by));
+    const m = Math.min(20, W * 0.02);
+    bx = Math.max(m, Math.min(W - bw - m, bx));
+    by = Math.max(m, Math.min(H - bh - m, by));
     bubble.style.left = bx + 'px';
     bubble.style.top = by + 'px';
     bubble.style.visibility = '';

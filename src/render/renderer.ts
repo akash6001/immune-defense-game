@@ -33,6 +33,16 @@ interface Rbc {
   size: number;
 }
 
+export interface RenderView {
+  rotate: boolean;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  /** World units along the world's top edge that may sit under the left inset when turned. */
+  underLeft: number;
+}
+
 export interface ViewState {
   selectedCell: number;
   hoverCard: CellType | null;
@@ -112,6 +122,11 @@ export class Renderer {
   ctx: Ctx;
   dpr = 1;
   scale = 1;
+  /** True when the world is drawn turned a quarter turn, for portrait screens. */
+  rot = false;
+  /** How much larger than world size labels in the world are drawn. */
+  textK = 1;
+  view: RenderView = { rotate: false, left: 0, right: 0, top: 0, bottom: 0, underLeft: 0 };
   ox = 0;
   oy = 0;
   w = 0;
@@ -152,11 +167,32 @@ export class Renderer {
     this.canvas.height = Math.round(this.h * this.dpr);
     this.canvas.style.width = this.w + 'px';
     this.canvas.style.height = this.h + 'px';
-    this.scale = Math.min(this.w / WORLD_W, this.h / WORLD_H);
-    this.ox = (this.w - WORLD_W * this.scale) / 2;
-    this.oy = (this.h - WORLD_H * this.scale) / 2;
+    const v = this.view;
+    this.rot = v.rotate;
+    // the world's size on screen: turned on its side in portrait, so the vessel runs top to bottom
+    const ww = this.rot ? WORLD_H : WORLD_W;
+    const wh = this.rot ? WORLD_W : WORLD_H;
+    const aw = this.w - v.left - v.right;
+    const ah = this.h - v.top - v.bottom;
+    // The strip along the world's top edge (the HUD's zone on desktop) may slide under the
+    // left inset when the world is turned, so the card column there costs no room.
+    const under = this.rot ? v.underLeft : 0;
+    this.scale = Math.max(0.05, Math.min(ah / wh, (this.w - v.left - v.right) / (ww - under)));
+    const s = this.scale;
+    const lo = v.left - under * s;
+    const hi = this.w - v.right - ww * s;
+    this.ox = Math.max(lo, Math.min(hi, v.left + (aw - ww * s) / 2));
+    this.oy = v.top + (ah - wh * s) / 2;
+    // on small screens, world labels are drawn larger than their world size so they stay readable
+    this.textK = Math.max(1, Math.min(2.2, 0.75 / s));
     this.bg = null;
     this.scene = null;
+  }
+
+  /** Where the world is drawn: insets in CSS px, and whether it is turned for portrait screens. */
+  setView(view: RenderView) {
+    this.view = view;
+    this.resize();
   }
 
   setSaver(on: boolean) {
@@ -166,10 +202,13 @@ export class Renderer {
   }
 
   toWorld(clientX: number, clientY: number) {
-    return { x: (clientX - this.ox) / this.scale, y: (clientY - this.oy) / this.scale };
+    const sx = (clientX - this.ox) / this.scale;
+    const sy = (clientY - this.oy) / this.scale;
+    return this.rot ? { x: WORLD_W - sy, y: sx } : { x: sx, y: sy };
   }
 
   toScreen(x: number, y: number) {
+    if (this.rot) return { x: y * this.scale + this.ox, y: (WORLD_W - x) * this.scale + this.oy };
     return { x: x * this.scale + this.ox, y: y * this.scale + this.oy };
   }
 
@@ -179,9 +218,36 @@ export class Renderer {
     this.shakeY = this.shake > 0 ? (Math.random() - 0.5) * this.shake * 6 : 0;
   }
 
-  private worldTransform() {
+  /** Sets ctx to draw in world units (turned a quarter turn when the screen is portrait). */
+  private setWorldMatrix(ctx: CanvasRenderingContext2D, dx = 0, dy = 0) {
     const k = this.dpr * this.scale;
-    this.ctx.setTransform(k, 0, 0, k, this.dpr * (this.ox + this.shakeX), this.dpr * (this.oy + this.shakeY));
+    const e = this.dpr * (this.ox + dx);
+    const f = this.dpr * (this.oy + dy);
+    // turned: world x runs up the screen (germs enter at the top), world y runs left to right
+    if (this.rot) ctx.setTransform(0, -k, k, 0, e, f + WORLD_W * k);
+    else ctx.setTransform(k, 0, 0, k, e, f);
+  }
+
+  private worldTransform() {
+    this.setWorldMatrix(this.ctx, this.shakeX, this.shakeY);
+  }
+
+  /**
+   * Draws text at a world point so it reads upright on screen, offset by (ox, oy) in
+   * screen-aligned world units, and enlarged on small screens.
+   */
+  private uprightText(ctx: Ctx, text: string, x: number, y: number, ox = 0, oy = 0) {
+    if (!this.rot && this.textK === 1) {
+      ctx.fillText(text, x + ox, y + oy);
+      return;
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    if (this.rot) ctx.rotate(Math.PI / 2);
+    ctx.translate(ox, oy);
+    ctx.scale(this.textK, this.textK);
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
   }
 
   // ------------------------------------------------------------ background
@@ -233,8 +299,7 @@ export class Renderer {
     if (this.sceneVessel !== v || t < this.sceneT || t - this.sceneT >= 1 / hz) {
       const sc = this.scene.getContext('2d')!;
       this.drawBackground(sc);
-      const k = this.dpr * this.scale;
-      sc.setTransform(k, 0, 0, k, this.dpr * this.ox, this.dpr * this.oy);
+      this.setWorldMatrix(sc);
       this.drawVessel(sc, v, t);
       this.sceneVessel = v;
       this.sceneT = t;
@@ -664,7 +729,7 @@ export class Renderer {
         ctx.font = `700 ${p.size}px ui-rounded, "Nunito", system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.fillStyle = rgba(p.color, Math.min(1, k * 2));
-        ctx.fillText(p.text!, p.x, p.y);
+        this.uprightText(ctx, p.text!, p.x, p.y);
       }
     }
     this.particles = this.particles.filter((p) => p.life > 0);
@@ -756,7 +821,8 @@ export class Renderer {
     ctx.font = '600 15px ui-rounded, "Nunito", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(255,170,200,0.75)';
-    ctx.fillText(sim.level.organName.toUpperCase().split('').join(' '), v.organX, v.organY + 128);
+    // turned for portrait, the organ sits at the bottom edge, so its name goes above it
+    this.uprightText(ctx, sim.level.organName.toUpperCase().split('').join(' '), v.organX, v.organY, 0, this.rot ? -118 : 128);
 
     this.drawParticles(dt);
 
@@ -921,26 +987,26 @@ export class Renderer {
       ctx.fillStyle = '#ffd34d';
       ctx.font = '700 11px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('★'.repeat(c.level - 1), c.x, c.y - c.r - 8);
+      this.uprightText(ctx, '★'.repeat(c.level - 1), c.x, c.y, 0, -c.r - 8);
     }
     // B cell antigen label / DC target
     if (c.type === 'bcell' && c.antigen) {
       ctx.font = '600 11px ui-rounded, "Nunito", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = rgba(GERMS[c.antigen].color, 0.9);
-      ctx.fillText('anti-' + shortGerm(c.antigen), c.x, c.y + c.r + 22);
+      this.uprightText(ctx, 'anti-' + shortGerm(c.antigen), c.x, c.y, 0, c.r + 22);
     }
     if (c.type === 'dendritic' && c.state === 'go' && c.antigen) {
       ctx.font = '600 11px ui-rounded, "Nunito", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = rgba(GERMS[c.antigen].color, 0.85);
-      ctx.fillText('seeking ' + shortGerm(c.antigen), c.x, c.y + c.r + 24);
+      this.uprightText(ctx, 'seeking ' + shortGerm(c.antigen), c.x, c.y, 0, c.r + 24);
     }
     if (c.type === 'dendritic' && c.state === 'migrate') {
       ctx.font = '600 11px ui-rounded, "Nunito", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(255,214,92,0.85)';
-      ctx.fillText('to lymph node', c.x, c.y + c.r + 24);
+      this.uprightText(ctx, 'to lymph node', c.x, c.y, 0, c.r + 24);
     }
   }
 
@@ -984,15 +1050,22 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     const label = 'chemokine signal';
     const lw = ctx.measureText(label).width + 16;
+    // drawn in a screen-aligned frame, so it stays upright and readable when the world is turned
+    ctx.save();
+    ctx.translate(x, y);
+    if (this.rot) ctx.rotate(Math.PI / 2);
+    ctx.translate(0, 58);
+    ctx.scale(this.textK, this.textK);
     ctx.beginPath();
-    ctx.roundRect(x - lw / 2, y + 58, lw, 20, 10);
+    ctx.roundRect(-lw / 2, 0, lw, 20, 10);
     ctx.fillStyle = 'rgba(6,18,40,0.72)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(120,255,210,0.35)';
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.fillStyle = 'rgba(170,255,228,0.92)';
-    ctx.fillText(label, x, y + 68.5);
+    ctx.fillText(label, 0, 10.5);
+    ctx.restore();
     ctx.textBaseline = 'alphabetic';
     if (hover) {
       let R = CELLS[hover].aggro;

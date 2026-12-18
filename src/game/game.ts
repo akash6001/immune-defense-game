@@ -88,6 +88,9 @@ export class Game {
   private lastAgKey = '';
   private keyHandler: (e: KeyboardEvent) => void;
   private seenTips = new Set<string>();
+  /** Touch: a card held down for a moment shows its name and description instead of sending a cell. */
+  private pressTimer = 0;
+  private longPressed: CellType | null = null;
 
   constructor(app: App, levelId: string, forceTutorial = false) {
     this.app = app;
@@ -115,6 +118,18 @@ export class Game {
     this.closePopup();
   }
 
+  private cancelLongPress() {
+    if (this.pressTimer) window.clearTimeout(this.pressTimer);
+    this.pressTimer = 0;
+  }
+
+  /** The screen changed shape (a phone turned, say): menus pinned to old positions close, the tutorial re-aims. */
+  onLayout() {
+    this.closePopup();
+    this.closeDropdown();
+    this.tutorial?.refresh();
+  }
+
   get paused() {
     return this.userPaused || this.modalPaused || this.tutPaused || this.ended;
   }
@@ -126,7 +141,7 @@ export class Game {
     this.atpVal = h('div', { class: 'val' }, '0');
     this.atpRate = h('div', { class: 'rate' }, '');
     const compact = lv.roster.length > 7;
-    const cardsEl = h('div', { class: 'cards' + (compact ? ' compact' : '') });
+    const cardsEl = h('div', { class: 'cards' + (compact ? ' compact' : ''), style: `--ncards:${lv.roster.length}` });
     lv.roster.forEach((type, i) => {
       const def = CELLS[type];
       const cd = h('div', { class: 'cd', style: 'height:0' });
@@ -140,10 +155,30 @@ export class Game {
           title: `${def.name}: ${def.short}`,
           onclick: (e: Event) => {
             e.stopPropagation();
+            // a long press only shows what the card is; it doesn't send a cell
+            if (this.longPressed === type) {
+              this.longPressed = null;
+              return;
+            }
             this.onCard(type);
           },
           onpointerenter: () => (this.view.hoverCard = type),
-          onpointerleave: () => (this.view.hoverCard = null),
+          onpointerleave: () => {
+            this.view.hoverCard = null;
+            this.cancelLongPress();
+          },
+          onpointerdown: (e: PointerEvent) => {
+            if (e.pointerType === 'mouse') return;
+            this.cancelLongPress();
+            this.longPressed = null;
+            this.pressTimer = window.setTimeout(() => {
+              this.longPressed = type;
+              this.toast(`${def.name} · ${def.cost} ATP: ${def.short}`, 'info', 4);
+            }, 450);
+          },
+          onpointerup: () => this.cancelLongPress(),
+          onpointercancel: () => this.cancelLongPress(),
+          oncontextmenu: (e: Event) => e.preventDefault(),
         },
         h('div', { class: 'key' }, String((i + 1) % 10)),
         img(cellIcon(type, 96)),
@@ -465,11 +500,11 @@ export class Game {
 
   // ------------------------------------------------------------------ input
 
-  pointerDown(wx: number, wy: number) {
+  pointerDown(wx: number, wy: number, slop = 0) {
     if (this.ended || this.modalPaused) return;
     audio.unlock();
     const tutStep = this.tutorial && !this.tutorial.done ? this.tutorial.current : null;
-    const pick = this.sim.pickAt(wx, wy);
+    const pick = this.sim.pickAt(wx, wy, slop);
     if (tutStep && tutStep.wait === 'signal') {
       if (this.sim.setSignal(wx, wy)) {
         this.closePopup();
@@ -585,9 +620,31 @@ export class Game {
     }
     const r = card.getBoundingClientRect();
     const st = this.app.stageRect();
-    dd.style.left = `${(r.left - st.left) / st.scale - 100}px`;
-    dd.style.top = `${(r.bottom - st.top) / st.scale + 8}px`;
+    const cx = (r.left - st.left) / st.scale;
+    const cy = (r.top - st.top) / st.scale;
+    const cw = r.width / st.scale;
+    const ch = r.height / st.scale;
+    dd.style.visibility = 'hidden';
     this.root.appendChild(dd);
+    const dw = dd.offsetWidth || 300;
+    const dh = dd.offsetHeight || 300;
+    const SW = this.app.stageW;
+    const SH = this.app.stageH;
+    let x: number;
+    let y: number;
+    if (this.app.portrait) {
+      // cards run down the left edge: the menu opens beside the card
+      x = cx + cw + 10;
+      y = cy;
+    } else {
+      x = cx - 100;
+      y = cy + ch + 8;
+    }
+    x = Math.max(8, Math.min(SW - dw - 8, x));
+    y = Math.max(8, Math.min(SH - dh - 8, y));
+    dd.style.left = `${x}px`;
+    dd.style.top = `${y}px`;
+    dd.style.visibility = '';
     this.dropdown = dd;
   }
 
@@ -617,15 +674,38 @@ export class Game {
     if (!this.popup) return;
     // Cells mostly swim right, towards the germs, so the popup sits on the cell's left
     // where it covers less of the fight (on the right only when there is no room).
-    const W = 250;
-    let x = c.x - c.r - 26 - W;
-    if (x < 12) x = c.x + c.r + 26;
-    x = Math.min(1600 - W - 12, x);
-    const y = Math.max(124, Math.min(900 - 260, c.y - 70));
+    // On phones the world and the stage have different scales, and the world may be turned.
+    const p = this.app.worldToStage(c.x, c.y);
+    const r = c.r * this.app.worldScaleOnStage();
+    const W = this.popup.offsetWidth || 250;
+    const H = this.popup.offsetHeight || 260;
+    const SW = this.app.stageW;
+    const SH = this.app.stageH;
+    const minX = this.app.portrait ? this.cardsRight() + 8 : 12;
+    const minY = this.hudBottom() + 6;
+    let x = p.x - r - 26 - W;
+    if (x < minX) x = p.x + r + 26;
+    x = Math.max(minX, Math.min(SW - W - 12, x));
+    const y = Math.max(minY, Math.min(SH - H - 12, p.y - 70));
     if (!force && (this.popupHover || Math.hypot(x - this.popupPos.x, y - this.popupPos.y) < 170)) return;
     this.popupPos = { x, y };
     this.popup.style.left = `${x}px`;
     this.popup.style.top = `${y}px`;
+  }
+
+  /** Bottom edge of the bar along the top of the screen, in stage units. */
+  private hudBottom() {
+    const top = this.root.querySelector('.hud-top') as HTMLElement | null;
+    return top ? top.offsetTop + top.offsetHeight : 118;
+  }
+
+  /** Right edge of the card column (portrait phones), in stage units. */
+  private cardsRight() {
+    const cards = this.root.querySelector('.cards') as HTMLElement | null;
+    if (!cards) return 0;
+    const r = cards.getBoundingClientRect();
+    const st = this.app.stageRect();
+    return (r.right - st.left) / st.scale;
   }
 
   private closePopup() {
@@ -939,7 +1019,12 @@ export class Game {
   private residentRect(): TutRect | null {
     const c = this.sim.cells.find((x) => x.resident);
     if (!c) return null;
-    return { x: c.x - 56, y: c.y - 56, w: 112, h: 112, round: true };
+    return this.worldRect(c.x - 56, c.y - 56, 112, 112, true);
+  }
+
+  /** A spotlight around part of the world, in stage coordinates. */
+  private worldRect(x: number, y: number, w: number, h: number, round = false): TutRect {
+    return { ...this.app.worldRectToStage(x, y, w, h), round };
   }
 
   private tutorialSteps(): TutStep[] {
@@ -952,8 +1037,10 @@ export class Game {
       case '1-1':
         return [
           {
-            text: 'Germs are invading! <b>Bacteria</b> drift in from the <b>right</b> and try to reach the <b>heart</b> on the left.',
-            target: () => ({ x: 1250, y: 280, w: 340, h: 420 }),
+            text: this.app.portrait
+              ? 'Germs are invading! <b>Bacteria</b> drift in from the <b>top</b> and try to reach the <b>heart</b> at the bottom.'
+              : 'Germs are invading! <b>Bacteria</b> drift in from the <b>right</b> and try to reach the <b>heart</b> on the left.',
+            target: () => this.worldRect(1250, 280, 340, 420),
             wait: 'next',
             side: 'left',
           },
@@ -971,7 +1058,7 @@ export class Game {
           },
           {
             text: 'Tap inside the blood vessel to place a <b>chemokine signal</b>. Chemokines are chemical trails that guide immune cells to an infection.',
-            target: () => ({ x: mid.x - 70, y: mid.y - 70, w: 140, h: 140, round: true }),
+            target: () => this.worldRect(mid.x - 70, mid.y - 70, 140, 140, true),
             wait: 'signal',
             side: 'above',
           },
@@ -1027,7 +1114,7 @@ export class Game {
         return [
           {
             text: 'Meningitis! Germs now pour in from <b>two branches</b> at once. Split your defences, and remember your antibodies.',
-            target: () => ({ x: 1180, y: 140, w: 420, h: 720 }),
+            target: () => this.worldRect(1180, 140, 420, 720),
             wait: 'next',
             side: 'left',
           },
@@ -1185,6 +1272,7 @@ export class Game {
     if (!steps.length) return;
     this.tutorial = new Tutorial(this.root, steps, {
       setPaused: (p) => (this.tutPaused = p),
+      geometry: () => ({ w: this.app.stageW, h: this.app.stageH, portrait: this.app.portrait }),
       onFinish: () => {
         this.app.save.tutorialDone[id] = true;
         this.app.persist();
@@ -1207,7 +1295,11 @@ export class Game {
           side: 'below',
         },
       ],
-      { setPaused: (p) => (this.tutPaused = p), onFinish: () => {} },
+      {
+        setPaused: (p) => (this.tutPaused = p),
+        onFinish: () => {},
+        geometry: () => ({ w: this.app.stageW, h: this.app.stageH, portrait: this.app.portrait }),
+      },
     );
   }
 }
