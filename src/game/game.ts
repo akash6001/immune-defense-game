@@ -4,7 +4,7 @@ import type { CellType, GermType, LevelDef } from '../core/types';
 import { CELLS, DIFFICULTIES, GERMS, GERM_TUNING, INFLAM } from '../data/content';
 import { LEVEL_BY_ID, nextLevelId } from '../data/levels';
 import { cellIcon, germIcon, organIcon } from '../render/art';
-import type { ViewState } from '../render/renderer';
+import type { ViewState } from '../render/base';
 import { clear, h, img, modal, pips } from '../ui/dom';
 import { openGuide, openSettings } from '../ui/screens';
 import { fullscreenLabel, offerFullscreen, toggleFullscreen } from '../ui/fullscreen';

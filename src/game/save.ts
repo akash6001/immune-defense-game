@@ -18,6 +18,8 @@ export interface SaveData {
     batterySaver: boolean;
     /** Screen layout: picked from the screen size, or forced to the phone or desktop layout. */
     layout: 'auto' | 'phone' | 'desktop';
+    /** Graphics: WebGL when the browser has it (auto), or always the original 2D canvas drawing. */
+    renderer: 'auto' | 'canvas';
   };
 }
 
@@ -29,7 +31,7 @@ function fresh(): SaveData {
     stars: {},
     memory: [],
     tutorialDone: {},
-    settings: { difficulty: 'fever', music: true, sfx: true, volume: 0.6, musicVolume: 0.8, unlockAll: false, showRanges: false, batterySaver: false, layout: 'auto' },
+    settings: { difficulty: 'fever', music: true, sfx: true, volume: 0.6, musicVolume: 0.8, unlockAll: false, showRanges: false, batterySaver: false, layout: 'auto', renderer: 'auto' },
   };
 }
 

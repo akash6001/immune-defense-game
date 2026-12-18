@@ -3,14 +3,15 @@ import { Game } from './game/game';
 import { audio } from './game/audio';
 import { loadSave, resetSave, writeSave, type SaveData } from './game/save';
 import { LEVEL_BY_ID, WORLDS } from './data/levels';
-import { Renderer } from './render/renderer';
+import { CanvasRenderer } from './render/renderer';
+import { createRenderer, wantedKind, type GameRenderer } from './render/create';
 import { clear, h } from './ui/dom';
 import { renderHome, renderMap } from './ui/screens';
 import { PHONE_SHORT, PORTRAIT_COL, PORTRAIT_HINT, PORTRAIT_TOP, PORTRAIT_UNDER, needsTurning, wantsPhone } from './ui/phone';
 
 export class App {
   save: SaveData;
-  renderer: Renderer;
+  renderer: GameRenderer;
   stage: HTMLElement;
   /** The current screen (home, map or game UI). */
   screen: HTMLElement;
@@ -43,9 +44,12 @@ export class App {
     audio.musicOn = this.save.settings.music;
     audio.volume = this.save.settings.volume;
     audio.musicVolume = this.save.settings.musicVolume;
+    // The 2D canvas renderer starts at once; the WebGL one takes over a moment later, once it
+    // has started up, if the Graphics setting and the browser allow it.
     const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
-    this.renderer = new Renderer(canvas);
+    this.renderer = new CanvasRenderer(canvas);
     this.renderer.saver = this.save.settings.batterySaver;
+    this.attachInput(canvas);
     const root = document.getElementById('ui-root')!;
     this.stage = h('div', { id: 'stage' });
     this.screen = h('div', { class: 'layer', style: 'position:absolute;inset:0' });
@@ -63,6 +67,15 @@ export class App {
     this.layout();
     window.addEventListener('resize', () => this.layout());
     window.addEventListener('orientationchange', () => setTimeout(() => this.layout(), 250));
+    window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
+    this.showHome();
+    this.started = true;
+    requestAnimationFrame((ts) => this.loop(ts));
+    void this.applyRenderer();
+  }
+
+  /** Game input on the canvas: taps and clicks pick cells and place them; hovering sets the cursor. */
+  private attachInput(canvas: HTMLCanvasElement) {
     canvas.addEventListener('pointerdown', (e) => {
       audio.unlock();
       if (this.mode === 'game' && this.game) {
@@ -77,10 +90,31 @@ export class App {
         canvas.style.cursor = this.game.hover(p.x, p.y);
       } else canvas.style.cursor = 'default';
     });
-    window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
-    this.showHome();
-    this.started = true;
-    requestAnimationFrame((ts) => this.loop(ts));
+  }
+
+  private rendererSwap = 0;
+
+  /**
+   * Switches to the renderer the Graphics setting asks for (WebGL, or the 2D canvas), on a
+   * fresh canvas in the same place. Nothing in the game changes; only the drawing does.
+   */
+  async applyRenderer() {
+    const pref = this.save.settings.renderer;
+    if (wantedKind(pref) === this.renderer.kind) return;
+    const token = ++this.rendererSwap;
+    const old = this.renderer;
+    const next = await createRenderer(pref, old.canvas);
+    if (token !== this.rendererSwap || this.renderer !== old) {
+      next.destroy();
+      next.canvas.remove();
+      return;
+    }
+    next.setSaver(this.save.settings.batterySaver);
+    this.attachInput(next.canvas);
+    this.renderer = next;
+    old.destroy();
+    old.canvas.remove();
+    this.layout();
   }
 
   layout() {
