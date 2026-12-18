@@ -564,13 +564,14 @@ export class Sim {
    * drawn inside it (germs being digested can't be picked at all). Elsewhere germs win over
    * nearby cells, so a germ swimming past a cell can still be focused.
    */
-  pickAt(x: number, y: number): Pick {
+  /** `slop` widens every pick distance, for touches (a fingertip is far less precise than a mouse). */
+  pickAt(x: number, y: number, slop = 0): Pick {
     let bc: Cell | null = null;
     let bd = Infinity;
     for (const c of this.cells) {
       if (c.dead) continue;
       const d = Math.hypot(c.x - x, c.y - y) - c.r;
-      if (d <= 6 && d < bd) {
+      if (d <= 6 + slop && d < bd) {
         bd = d;
         bc = c;
       }
@@ -581,7 +582,7 @@ export class Sim {
     for (const g of this.germs) {
       if (g.dead || g.heldBy) continue;
       const d = Math.hypot(g.x - x, g.y - y);
-      if (d <= g.r + 14 && d < bd) {
+      if (d <= g.r + 14 + slop && d < bd) {
         bd = d;
         best = g;
       }
@@ -591,7 +592,7 @@ export class Sim {
     for (const c of this.cells) {
       if (c.dead) continue;
       const d = Math.hypot(c.x - x, c.y - y) - c.r;
-      if (d <= 14 && d < bd) {
+      if (d <= 14 + slop && d < bd) {
         bd = d;
         bc = c;
       }

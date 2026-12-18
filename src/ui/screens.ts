@@ -4,6 +4,7 @@ import { CELLS, CELL_ORDER, DIFFICULTIES, DIFFICULTY_ORDER, GERMS, GERM_ORDER } 
 import { LEVELS, LEVEL_BY_ID, WORLDS } from '../data/levels';
 import { cellIcon, drawCell, drawGerm, germIcon, organIcon } from '../render/art';
 import { audio } from '../game/audio';
+import type { SaveData } from '../game/save';
 import { clear, h, img, modal, pips } from './dom';
 
 // ------------------------------------------------------------------ helpers
@@ -88,31 +89,46 @@ export function renderMap(app: App, worldIdx: number) {
   const stage = app.screen;
   clear(stage);
   const world = WORLDS[worldIdx];
-  const BW = 1480;
-  const BH = 560;
-  const board = h('div', { class: 'board', style: `box-shadow: inset 0 0 80px ${world.glow.replace(/[\d.]+\)$/, '0.12)')}` });
   const levels = world.ready ? world.levels.map((id) => LEVEL_BY_ID[id]) : [];
   const n = world.ready ? levels.length : 5;
-  const pts: [number, number][] = [];
-  for (let i = 0; i < n; i++) {
-    const x = 140 + (i * (BW - 280)) / Math.max(1, n - 1);
-    const y = i % 2 === 0 ? 135 : 305;
-    pts.push([x, y]);
-  }
+  // The board's size and the level nodes' places: a wide winding road on desktop and phones held
+  // sideways, a road zigzagging down the screen on phones held upright.
+  const lay = mapLayout(app, n);
+  const BW = lay.bw;
+  const BH = lay.bh;
+  const pts = lay.pts;
+  const board = h('div', {
+    class: 'board',
+    style: `box-shadow: inset 0 0 80px ${world.glow.replace(/[\d.]+\)$/, '0.12)')};${app.phone ? `top:${lay.top}px;height:${BH}px;left:${lay.left}px;width:${BW}px;--n:${lay.node}px` : ''}`,
+  });
   // winding road through the level nodes
-  let d = `M -20 ${pts[0][1] + 60} C 60 ${pts[0][1] + 40}, ${pts[0][0] - 80} ${pts[0][1]}, ${pts[0][0]} ${pts[0][1]}`;
-  for (let i = 1; i < n; i++) {
-    const [x0, y0] = pts[i - 1];
-    const [x1, y1] = pts[i];
-    const mx = (x0 + x1) / 2;
-    d += ` C ${mx} ${y0}, ${mx} ${y1}, ${x1} ${y1}`;
+  let d: string;
+  if (lay.vertical) {
+    d = `M ${pts[0][0] - 60} -20 C ${pts[0][0] - 40} 30, ${pts[0][0]} ${pts[0][1] - 60}, ${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < n; i++) {
+      const [x0, y0] = pts[i - 1];
+      const [x1, y1] = pts[i];
+      const my = (y0 + y1) / 2;
+      d += ` C ${x0} ${my}, ${x1} ${my}, ${x1} ${y1}`;
+    }
+    const [lx, ly] = pts[n - 1];
+    d += ` C ${lx} ${ly + 60}, ${lx + 40} ${BH - 30}, ${lx + 60} ${BH + 20}`;
+  } else {
+    d = `M -20 ${pts[0][1] + 60} C 60 ${pts[0][1] + 40}, ${pts[0][0] - 80} ${pts[0][1]}, ${pts[0][0]} ${pts[0][1]}`;
+    for (let i = 1; i < n; i++) {
+      const [x0, y0] = pts[i - 1];
+      const [x1, y1] = pts[i];
+      const mx = (x0 + x1) / 2;
+      d += ` C ${mx} ${y0}, ${mx} ${y1}, ${x1} ${y1}`;
+    }
+    const [lx, ly] = pts[n - 1];
+    d += ` C ${lx + 80} ${ly}, ${BW - 60} ${ly - 40}, ${BW + 20} ${ly - 60}`;
   }
-  const [lx, ly] = pts[n - 1];
-  d += ` C ${lx + 80} ${ly}, ${BW - 60} ${ly - 40}, ${BW + 20} ${ly - 60}`;
+  const roadW = app.phone ? 0.7 : 1;
   const svg = `<svg width="${BW}" height="${BH}" viewBox="0 0 ${BW} ${BH}">
-    <path d="${d}" fill="none" stroke="${world.glow}" stroke-width="46" stroke-linecap="round" opacity="0.45"/>
-    <path d="${d}" fill="none" stroke="${world.color}" stroke-width="30" stroke-linecap="round" opacity="0.55"/>
-    <path d="${d}" fill="none" stroke="#120a22" stroke-width="22" stroke-linecap="round"/>
+    <path d="${d}" fill="none" stroke="${world.glow}" stroke-width="${46 * roadW}" stroke-linecap="round" opacity="0.45"/>
+    <path d="${d}" fill="none" stroke="${world.color}" stroke-width="${30 * roadW}" stroke-linecap="round" opacity="0.55"/>
+    <path d="${d}" fill="none" stroke="#120a22" stroke-width="${22 * roadW}" stroke-linecap="round"/>
     <path d="${d}" fill="none" stroke="#f3e9ff" stroke-width="4" stroke-dasharray="10 16" stroke-linecap="round" opacity="0.8">
       <animate attributeName="stroke-dashoffset" from="0" to="-52" dur="2.2s" repeatCount="indefinite"/>
     </path>
@@ -201,7 +217,33 @@ export function renderMap(app: App, worldIdx: number) {
     ),
   );
   const boardEl = stage.querySelector('.board') as HTMLElement;
-  boardEl.style.left = '60px';
+  if (!app.phone) boardEl.style.left = '60px';
+}
+
+/** Board size, position and level-node centres for the world map, in stage units. */
+function mapLayout(app: App, n: number) {
+  const pts: [number, number][] = [];
+  if (!app.phone) {
+    const bw = 1480;
+    for (let i = 0; i < n; i++) pts.push([140 + (i * (bw - 280)) / Math.max(1, n - 1), i % 2 === 0 ? 135 : 305]);
+    return { bw, bh: 560, left: 60, top: 190, node: 170, pts, vertical: false };
+  }
+  const W = app.stageW;
+  const H = app.stageH;
+  if (app.portrait) {
+    const top = 156;
+    const bh = Math.max(420, H - top - 128);
+    const bw = W - 28;
+    const node = 96;
+    for (let i = 0; i < n; i++) pts.push([bw * (i % 2 === 0 ? 0.27 : 0.73), 70 + (i * (bh - 190)) / Math.max(1, n - 1)]);
+    return { bw, bh, left: 14, top, node, pts, vertical: true };
+  }
+  const top = 96;
+  const bh = Math.max(300, H - top - 108);
+  const bw = W - 40;
+  const node = Math.min(104, Math.max(80, ((bw - 170) / Math.max(1, n - 1)) * 0.55));
+  for (let i = 0; i < n; i++) pts.push([85 + (i * (bw - 170)) / Math.max(1, n - 1), bh * (i % 2 === 0 ? 0.2 : 0.53)]);
+  return { bw, bh, left: 20, top, node, pts, vertical: false };
 }
 
 // ------------------------------------------------------------------ settings
@@ -294,6 +336,38 @@ export function openSettings(app: App, onClose?: () => void) {
           audio.setVolume(v);
         }),
       ),
+    );
+    body.appendChild(h('h3', null, 'Screen layout'));
+    const layouts: [SaveData['settings']['layout'], string][] = [
+      ['auto', 'Automatic'],
+      ['phone', 'Phone'],
+      ['desktop', 'Desktop'],
+    ];
+    body.appendChild(
+      h(
+        'div',
+        { class: 'seg' },
+        layouts.map(([id, name]) =>
+          h(
+            'button',
+            {
+              class: 'opt' + (s.layout === id ? ' on' : ''),
+              onclick: () => {
+                if (s.layout === id) return;
+                s.layout = id;
+                app.persist();
+                audio.play('click');
+                app.layout();
+                draw();
+              },
+            },
+            name,
+          ),
+        ),
+      ),
+    );
+    body.appendChild(
+      h('p', { style: 'font-size:15px;color:#9fb0d4' }, `Automatic picks the phone layout on small screens. ${app.phone ? 'The phone layout is on now.' : 'The desktop layout is on now.'}`),
     );
     body.appendChild(h('h3', null, 'Gameplay'));
     body.appendChild(toggle('Always show the range of B cells and mast cells', s.showRanges, (v) => (s.showRanges = v)));

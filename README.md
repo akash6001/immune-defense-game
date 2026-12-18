@@ -24,6 +24,11 @@ The game has five worlds of six levels each (30 levels), every menu, a guide to 
 | Pause | `Space` or the pause button |
 | Double speed | `F` or the speed button |
 | Close a popup | `Esc` |
+| See what a card does (touch) | Press and hold the card. A note shows its name, cost and job without sending the cell. |
+
+### On a phone
+
+On a phone the game switches to a phone layout with bigger text and buttons. Held upright, the level turns so germs come in from the top and the organ is at the bottom, with your cards down the left edge; held sideways, the cards run along the top bar. **Settings → Screen layout** picks Automatic, Phone or Desktop. To play the built game on a phone, put `dist/index.html` anywhere the phone can open it, or run `npm run dev -- --host` and open the network address Vite prints on a phone on the same Wi-Fi.
 
 Levels unlock one at a time, and each world opens when the last level of the one before it is beaten. To try any level, turn on **Settings → Testing mode: unlock all levels**.
 
