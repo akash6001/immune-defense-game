@@ -62,6 +62,9 @@ export class App {
     this.renderer.resize();
     const r = this.renderer;
     this.stage.style.transform = `translate(${r.ox}px, ${r.oy}px) scale(${r.scale})`;
+    // How far the window reaches past the stage on each side, in stage pixels (for the HUD bands).
+    this.stage.style.setProperty('--bx', `${Math.ceil(r.ox / r.scale) + 1}px`);
+    this.stage.style.setProperty('--by', `${Math.ceil(r.oy / r.scale) + 1}px`);
   }
 
   stageRect() {

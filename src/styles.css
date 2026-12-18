@@ -120,7 +120,10 @@ button { font-family: var(--font); cursor: pointer; }
 .map .note { position: absolute; top: 862px; left: 0; right: 0; text-align: center; color: #ffbf69; font-size: 16px; }
 
 /* ---------- HUD ---------- */
-.hud-top { position: absolute; left: 0; right: 0; top: 0; height: 118px; display: flex; align-items: center; gap: 12px; padding: 0 22px; background: linear-gradient(180deg, rgba(3, 7, 20, 0.92), rgba(3, 7, 20, 0.55) 80%, rgba(3,7,20,0)); }
+.hud-top { position: absolute; left: 0; right: 0; top: 0; height: 118px; display: flex; align-items: center; gap: 12px; padding: 0 22px; isolation: isolate; }
+/* The HUD bands reach past the 16:9 stage to the window's edges (--bx, --by are set in main.ts), so a
+   window that is taller or wider than 16:9 shows no hard edge above or beside them. */
+.hud-top::before { content: ''; position: absolute; z-index: -1; left: calc(-1 * var(--bx, 0px)); right: calc(-1 * var(--bx, 0px)); top: calc(-1 * var(--by, 0px)); bottom: 0; background: linear-gradient(180deg, rgba(3, 7, 20, 0.92) var(--by, 0px), rgba(3, 7, 20, 0.55) calc(var(--by, 0px) + 94px), rgba(3,7,20,0)); }
 .atp { width: 150px; }
 .atp .label { font-size: 14px; letter-spacing: 2.5px; color: #b8c7e6; }
 .atp .val { font-size: 46px; font-weight: 900; color: var(--gold); line-height: 1; text-shadow: 0 0 18px rgba(255, 211, 77, 0.35); }
@@ -167,7 +170,8 @@ button { font-family: var(--font); cursor: pointer; }
 @keyframes poison { 50% { filter: saturate(1.6) brightness(1.15); } }
 .organ-bar .toxin-drain { color: #b6ff7a; font-size: 13px; font-weight: 700; align-self: flex-end; text-shadow: 0 0 8px rgba(150, 255, 90, 0.6); }
 .organ-bar .toxin-drain.inflamed { color: #ffb36b; text-shadow: 0 0 8px rgba(255, 140, 60, 0.6); }
-.hud-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; display: flex; align-items: center; gap: 18px; padding: 0 22px; font-size: 16px; color: #c3d2f0; background: linear-gradient(0deg, rgba(3, 7, 20, 0.85), rgba(3, 7, 20, 0)); }
+.hud-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; display: flex; align-items: center; gap: 18px; padding: 0 22px; font-size: 16px; color: #c3d2f0; isolation: isolate; }
+.hud-bottom::before { content: ''; position: absolute; z-index: -1; left: calc(-1 * var(--bx, 0px)); right: calc(-1 * var(--bx, 0px)); bottom: calc(-1 * var(--by, 0px)); top: 0; background: linear-gradient(0deg, rgba(3, 7, 20, 0.85) var(--by, 0px), rgba(3, 7, 20, 0)); }
 .antigens { display: flex; gap: 12px; align-items: center; }
 .ag { display: flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; background: rgba(12, 22, 50, 0.85); border: 1px solid var(--line); }
 .ag img { width: 22px; height: 22px; }
