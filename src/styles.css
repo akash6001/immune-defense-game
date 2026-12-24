@@ -277,12 +277,37 @@ input[type=range] { width: 300px; accent-color: #6fc7ff; }
 .sound-grid .toggle { margin: 6px 0; }
 
 /* ---------- tutorial ---------- */
-.tut { position: absolute; inset: 0; }
+/* above the B cell menu and cell popups, which some steps point into; below the pause menu and results */
+.tut { position: absolute; inset: 0; z-index: 3; }
+.game-ui > .modal-back { z-index: 5; }
 .tut svg { position: absolute; inset: 0; pointer-events: none; }
 .tut .blocker { position: absolute; background: transparent; }
 .tut .bubble { position: absolute; width: 420px; padding: 18px 22px; border-radius: 18px; background: rgba(10, 22, 52, 0.97); border: 2px solid var(--cyan); box-shadow: 0 0 34px rgba(110, 220, 255, 0.35); font-size: 20px; line-height: 1.45; animation: pop 0.2s ease; }
 .tut .bubble .btn { margin-top: 12px; }
-.tut .bubble .step { font-size: 13px; letter-spacing: 2px; color: #9fd8ee; margin-bottom: 4px; }
+.tut .bubble b, .banner b { color: #fff; }
+.tut .bubble .foot { display: flex; align-items: center; gap: 10px; }
+.tut .bubble .skip, .banner .skip { margin-top: 12px; padding: 8px 4px; border: 0; background: none; color: #9fb3d9; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+.banner .skip { margin: 0; white-space: nowrap; }
+.tut .bubble .skip:hover, .banner .skip:hover { color: #fff; }
+.tut .bubble.nudge { animation: nudge 0.35s ease; }
+@keyframes nudge { 0%, 100% { transform: none; } 25% { transform: translateX(-9px); } 75% { transform: translateX(9px); } }
+.tut .ring.act { border-color: var(--gold); animation-name: pulse-gold; }
+@keyframes pulse-gold { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 211, 77, 0.65); } 50% { box-shadow: 0 0 0 14px rgba(255, 211, 77, 0); } }
+/* a dot that keeps "pressing" the place to click */
+.tut .finger { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: rgba(255, 211, 77, 0.9); animation: press 1.2s ease-in-out infinite; pointer-events: none; }
+@keyframes press { 0%, 100% { transform: scale(1.5); opacity: 0.35; } 50% { transform: scale(0.7); opacity: 1; } }
+/* text shown while the game runs: tutorial steps to watch, and the coach's hints */
+.banner { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(900px, calc(var(--stage-w, 1600px) - 40px)); padding: 12px 20px; border-radius: 18px; background: rgba(10, 22, 52, 0.94); border: 2px solid var(--cyan); box-shadow: 0 0 26px rgba(110, 220, 255, 0.25); font-size: 20px; line-height: 1.35; }
+#stage .banner.top { bottom: auto; }
+/* messages move down to make room for the strip */
+.game-ui.strip-top .toasts { top: 196px; }
+.banner .btn { flex: none; }
+.banner.coach { border-color: var(--gold); box-shadow: 0 0 26px rgba(255, 211, 77, 0.25); }
+.ring.live { position: absolute; border: 3px dashed rgba(255, 211, 77, 0.9); border-radius: 999px; pointer-events: none; }
+.card.hinted { border-color: var(--gold); animation: pulse-gold 1.2s ease-in-out infinite; }
+.results .why { font-size: 21px; color: #fff; }
+.easier { display: flex; align-items: center; gap: 16px; text-align: left; padding: 12px 18px; margin-bottom: 18px; border-radius: 14px; border: 1.5px solid rgba(110, 231, 168, 0.6); background: rgba(20, 60, 44, 0.45); font-size: 17px; }
+.easier .btn { flex: none; }
 .tut .ring { position: absolute; border: 3px solid var(--cyan); border-radius: 999px; animation: pulse 1.2s ease-in-out infinite; pointer-events: none; }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(126, 232, 245, 0.6); } 50% { box-shadow: 0 0 0 12px rgba(126, 232, 245, 0); } }
 
@@ -435,6 +460,10 @@ button, .card, .node, .entry, .tab, .opt, .diff { -webkit-tap-highlight-color: t
 .phone .dropdown { max-width: calc(var(--stage-w) - 16px); }
 .phone .dropdown .opt { padding: 10px; }
 .phone .dropdown .opt .sub { font-size: 14px; }
+.phone .game-ui.strip-top .toasts { top: 136px; }
+/* the Start button is always on screen, however long the level's intro is */
+.phone .intro > .row { position: sticky; bottom: -1px; padding: 8px 0; background: linear-gradient(0deg, #0a1430 75%, transparent); }
+.phone .banner { font-size: 17px; padding: 8px 14px; bottom: 48px; border-width: 1.5px; }
 .phone .tut .bubble { width: 400px; max-width: calc(var(--stage-w) - 24px); font-size: 19px; padding: 14px 18px; }
 
 /* ---------- phone held upright: two-row top bar, cards down the left edge ---------- */

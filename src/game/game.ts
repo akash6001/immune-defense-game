@@ -8,7 +8,8 @@ import type { ViewState } from '../render/base';
 import { clear, h, img, modal, pips } from '../ui/dom';
 import { openGuide, openSettings } from '../ui/screens';
 import { fullscreenLabel, offerFullscreen, toggleFullscreen } from '../ui/fullscreen';
-import { Tutorial, type TutRect, type TutStep } from '../ui/tutorial';
+import { Coach, Lesson, lessonSteps, lossReason, type Spot } from '../ui/lessons';
+import { CoachView, TutorialView, type TutHooks, type TutRect } from '../ui/tutorial';
 import { audio } from './audio';
 
 interface CardRefs {
@@ -50,7 +51,6 @@ export class Game {
   private speed = 1;
   private userPaused = false;
   private modalPaused = true;
-  private tutPaused = false;
   private acc = 0;
   private time = 0;
   private cards = new Map<CellType, CardRefs>();
@@ -79,7 +79,13 @@ export class Game {
   private popupHover = false;
   private dropdown: HTMLElement | null = null;
   private dropOpts: { g: GermType; el: HTMLElement }[] = [];
-  private tutorial: Tutorial | null = null;
+  private lesson: Lesson | null = null;
+  private lessonView: TutorialView | null = null;
+  /** Speaks up when a player who hasn't beaten this level yet stops sending cells. */
+  private coach: Coach | null = null;
+  private coachView: CoachView | null = null;
+  /** Cells sent this level, by type. */
+  private sent: Partial<Record<CellType, number>> = {};
   private forceTutorial: boolean;
   private ended = false;
   /** True once the player has pressed Start on the level intro. */
@@ -117,6 +123,8 @@ export class Game {
     this.root.remove();
     this.closeDropdown();
     this.closePopup();
+    this.lessonView?.destroy();
+    this.coachView?.destroy();
   }
 
   private cancelLongPress() {
@@ -128,11 +136,12 @@ export class Game {
   onLayout() {
     this.closePopup();
     this.closeDropdown();
-    this.tutorial?.refresh();
+    this.restoreLessonMenus();
+    this.lessonView?.refresh();
   }
 
   get paused() {
-    return this.userPaused || this.modalPaused || this.tutPaused || this.ended || this.app.turnPhone;
+    return this.userPaused || this.modalPaused || !!this.lesson?.blocking || this.ended || this.app.turnPhone;
   }
 
   // ------------------------------------------------------------------ HUD
@@ -319,14 +328,15 @@ export class Game {
       this.nextBtn.textContent = `${s.waveIdx < 0 ? 'Start' : 'Next wave'} in ${Math.ceil(cd)}s ▶${bonus > 0 ? ` +${bonus} ATP` : ''}`;
     } else this.nextBtn.style.display = 'none';
     // hint line
-    let hint = 'Tap the vessel to place a chemokine signal, then a card to send a cell there · tap germs to focus · tap your cells to upgrade';
+    const v = pressVerb();
+    let hint = `${v} ahead of the germs to leave a signal, then ${v.toLowerCase()} a card to send a cell there`;
     if (s.focusId) {
       const g = s.germById.get(s.focusId);
       if (g)
         hint = `Focused: ${GERMS[g.type].name} (${Math.ceil(g.hp)} / ${Math.ceil(g.maxHp)} HP). Nearby cells attack it first${
           s.signal ? '' : ', and the next cell you send swims to it'
-        }. Tap it again to clear.`;
-    } else if (s.signal) hint = 'Signal placed. Now tap a card: the cell will swim to the signal.';
+        }. ${v} it again to clear.`;
+    } else if (s.signal) hint = `Signal placed. Now ${v.toLowerCase()} a card: the cell will swim to the signal.`;
     this.hint.textContent = hint;
     this.pausedLabel.style.display = this.userPaused && !this.modalPaused && !this.ended ? '' : 'none';
     // keep the B cell menu's options current without rebuilding them
@@ -341,6 +351,7 @@ export class Game {
   // ------------------------------------------------------------------ main loop
 
   frame(dt: number) {
+    const ran = this.paused ? 0 : Math.min(dt, 0.1) * this.speed;
     if (!this.paused) {
       this.acc += Math.min(dt, 0.1) * this.speed;
       let steps = 0;
@@ -355,6 +366,7 @@ export class Game {
     }
     for (const e of this.sim.events) this.onEvent(e);
     this.sim.events.length = 0;
+    this.updateHelp(ran);
     this.view.selectedCell = this.popupCell;
     this.app.renderer.drawGame(this.sim, this.view, this.time, this.paused ? 0 : dt * this.speed);
     this.updateHud();
@@ -377,6 +389,7 @@ export class Game {
 
   private onEvent(e: SimEvent) {
     this.app.renderer.handle(e, this.sim);
+    this.lesson?.saw(e.k);
     switch (e.k) {
       case 'wave': {
         const last = e.index === this.sim.totalWaves() - 1;
@@ -387,7 +400,6 @@ export class Game {
       case 'antigen':
         this.toast(`Antigen presented: ${GERMS[e.germ].name} (level ${e.level})`, 'good', 3.2);
         audio.play('antigen');
-        this.tutorialAntigen();
         break;
       case 'memory':
         this.toast(`Memory B cells formed against ${GERMS[e.germ].name} ★ Your next B cells against it start as plasma cells and recharge faster.`, 'good', 5);
@@ -504,13 +516,25 @@ export class Game {
   pointerDown(wx: number, wy: number, slop = 0) {
     if (this.ended || this.modalPaused) return;
     audio.unlock();
-    const tutStep = this.tutorial && !this.tutorial.done ? this.tutorial.current : null;
     const pick = this.sim.pickAt(wx, wy, slop);
-    if (tutStep && tutStep.wait === 'signal') {
-      if (this.sim.setSignal(wx, wy)) {
+    if (this.lesson?.blocking) {
+      if (this.lesson.allows('signal')) {
+        // the highlighted germ may hug the wall, where a signal can't go: use the nearest place that works
+        const p = { x: wx, y: wy };
+        if (!this.sim.setSignal(p.x, p.y)) {
+          this.sim.vessel.clamp(wx, wy, 14, p);
+          if (!this.sim.setSignal(p.x, p.y)) return;
+        }
         this.closePopup();
-        this.tutorial!.notify('signal');
-      }
+        audio.play('click');
+        this.lesson.did('signal');
+      } else if (this.lesson.allows('select')) {
+        const c = this.lesson.cellOf(this.lesson.shown!.cell ?? 'macrophage');
+        if (!c) return;
+        this.openPopup(c.id);
+        audio.play('click');
+        this.lesson.did('select');
+      } else this.lessonView?.nudge();
       return;
     }
     if (!pick) {
@@ -532,7 +556,10 @@ export class Game {
     }
     // a tap on the vessel places the signal; an open B cell menu stays open for the choice
     this.closePopup();
-    if (this.sim.setSignal(wx, wy)) audio.play('click');
+    if (this.sim.setSignal(wx, wy)) {
+      audio.play('click');
+      this.lesson?.did('signal');
+    }
   }
 
   hover(wx: number, wy: number): string {
@@ -543,7 +570,10 @@ export class Game {
   private onCard(type: CellType) {
     if (this.ended || this.modalPaused) return;
     audio.unlock();
-    const tutStep = this.tutorial && !this.tutorial.done ? this.tutorial.current : null;
+    if (this.lesson && !this.lesson.allows(type === 'bcell' ? 'menu' : 'spawn', type)) {
+      this.lessonView?.nudge();
+      return;
+    }
     if (type === 'bcell') {
       if (this.dropdown) {
         this.closeDropdown();
@@ -556,7 +586,7 @@ export class Game {
         return;
       }
       this.openDropdown();
-      if (tutStep) this.tutorial!.notify('bdrop');
+      this.lesson?.did('menu', 'bcell');
       return;
     }
     this.closeDropdown();
@@ -571,7 +601,7 @@ export class Game {
     if (c) {
       this.cards.get(type)?.el.classList.remove('new');
       if (type === 'dendritic' && c.antigen) this.toast(`Dendritic cell sent to sample ${GERMS[c.antigen].name}${hadSignal ? '' : ' (tap near a germ first to choose)'}`, '', 2.4);
-      if (tutStep) this.tutorial!.notify('spawn');
+      this.cellSent(type);
     }
   }
 
@@ -582,7 +612,7 @@ export class Game {
       'div',
       { class: 'dropdown' },
       h('div', { class: 'title' }, 'ANTIBODIES TARGET WHICH GERM?'),
-      h('div', { class: 'sub', style: 'margin:-2px 4px 8px' }, 'It swims to your signal. Tap the vessel to move it.'),
+      h('div', { class: 'sub', style: 'margin:-2px 4px 8px' }, `It swims to your signal. ${pressVerb()} the vessel to move it.`),
     );
     this.dropOpts = [];
     for (const g of this.sim.antigens) {
@@ -604,8 +634,11 @@ export class Game {
                 else if (blockNow === 'atp') this.toast(`Not enough ATP: a B cell costs ${CELLS.bcell.cost}.`, '', 2);
                 return;
               }
-              if (s.spawn('bcell', g)) this.cards.get('bcell')?.el.classList.remove('new');
-              this.closeDropdown();
+              if (s.spawn('bcell', g)) {
+                this.cards.get('bcell')?.el.classList.remove('new');
+                this.closeDropdown();
+                this.cellSent('bcell');
+              } else this.closeDropdown();
             },
           },
           img(germIcon(g, 64)),
@@ -616,6 +649,7 @@ export class Game {
             h('div', { class: 'sub' }, has ? (memory ? 'Memory: starts as a plasma cell, recharges faster' : 'Antigen level ') : 'Needs an antigen', has && !memory ? pips(s.antigen[g]) : null),
           ),
         );
+      opt.dataset.germ = g;
       dd.appendChild(opt);
       this.dropOpts.push({ g, el: opt });
     }
@@ -772,6 +806,7 @@ export class Game {
               e.stopPropagation();
               if (this.sim.upgrade(c.id)) {
                 this.refreshPopup();
+                this.lesson?.did('upgrade');
               } else {
                 audio.play('error');
                 if (this.sim.atp < cost) this.toast(`Not enough ATP: the upgrade costs ${cost}.`, '', 2);
@@ -790,6 +825,7 @@ export class Game {
             class: 'btn ghost',
             onclick: (e: Event) => {
               e.stopPropagation();
+              if (this.lesson?.blocking) return this.lessonView?.nudge();
               this.sim.dismiss(c.id);
               this.closePopup();
             },
@@ -813,11 +849,13 @@ export class Game {
     if (this.ended) return;
     if (e.key === ' ') {
       e.preventDefault();
-      this.togglePause();
+      // while a tutorial step is waiting to be read, Space moves it on
+      if (this.lesson?.blocking && !this.modalPaused) this.lesson.shown?.mode === 'read' && this.lesson.press();
+      else this.togglePause();
     } else if (e.key === 'f' || e.key === 'F') this.toggleSpeed();
     else if (e.key === 'Escape') {
-      if (this.dropdown) this.closeDropdown();
-      else if (this.popup) this.closePopup();
+      if (this.dropdown && !this.lesson?.blocking) this.closeDropdown();
+      else if (this.popup && !this.lesson?.blocking) this.closePopup();
       else if (!this.modalPaused) this.openPauseMenu();
     } else if (/^[0-9]$/.test(e.key)) {
       const type = this.level.roster[e.key === '0' ? 9 : +e.key - 1];
@@ -860,7 +898,7 @@ export class Game {
           null,
           h('div', { class: 'lvl' }, `WORLD ${lv.world} · LEVEL ${lv.num}`),
           h('h2', { style: 'margin:2px 0 6px' }, lv.name),
-          h('div', { style: `color:${diff.color};font-weight:700` }, `${lv.organName} · ${diff.name}`),
+          h('div', { style: `color:${diff.color};font-weight:700` }, `${lv.organName} · ${diff.name} (${diff.plain})`),
         ),
       ),
       h('p', null, lv.intro),
@@ -892,6 +930,9 @@ export class Game {
         { class: 'row', style: 'margin-top:22px' },
         h('button', { class: 'btn small ghost', onclick: () => this.app.showMap() }, '‹ World map'),
         h('button', { class: 'btn small ghost', onclick: () => openGuide(this.app) }, 'Cell guide'),
+        lessonSteps(lv.id).length && !this.wantsLesson()
+          ? h('button', { class: 'btn small ghost', onclick: () => this.app.startLevel(lv.id, true) }, 'Show the tutorial')
+          : null,
         h('div', { class: 'spacer' }),
         h(
           'button',
@@ -904,7 +945,7 @@ export class Game {
               this.started = true;
               back.remove();
               this.modalPaused = false;
-              this.startTutorial();
+              this.startHelp();
             },
           },
           'Start ▶',
@@ -921,6 +962,8 @@ export class Game {
     const resume = () => {
       back.remove();
       this.modalPaused = false;
+      this.restoreLessonMenus();
+      this.lessonView?.refresh();
     };
     const body = h(
       'div',
@@ -931,6 +974,7 @@ export class Game {
         { style: 'display:flex;flex-direction:column;gap:12px;align-items:stretch' },
         h('button', { class: 'btn', onclick: resume }, 'Resume'),
         h('button', { class: 'btn', onclick: () => this.app.startLevel(this.level.id) }, 'Restart level'),
+        lessonSteps(this.level.id).length ? h('button', { class: 'btn', onclick: () => this.app.startLevel(this.level.id, true) }, 'Restart with tutorial') : null,
         h('button', { class: 'btn', onclick: () => openGuide(this.app) }, 'Cell guide'),
         h('button', { class: 'btn', onclick: () => openSettings(this.app, () => (this.view.showRanges = this.app.save.settings.showRanges)) }, 'Settings'),
         offerFullscreen() ? h('button', { class: 'btn fs-btn', onclick: () => toggleFullscreen(this.root) }, fullscreenLabel()) : null,
@@ -945,7 +989,7 @@ export class Game {
     this.ended = true;
     this.closeDropdown();
     this.closePopup();
-    this.tutorial?.finish();
+    this.endHelp(won);
     audio.play(won ? 'win' : 'lose');
     audio.setMuffled(false);
     audio.setTrack('menu');
@@ -965,6 +1009,9 @@ export class Game {
       this.app.save.memory = [...mem];
       this.app.persist();
     }
+    // losing twice in a row on the same level is when people give up: offer a gentler game
+    this.app.losses = won ? { level: '', n: 0 } : { level: lv.id, n: this.app.losses.level === lv.id ? this.app.losses.n + 1 : 1 };
+    const easier = !won && this.app.losses.n >= 2 && this.app.save.settings.difficulty === 'fever';
     const next = nextLevelId(lv.id);
     const pct = Math.round((s.organHp / s.organMax) * 100);
     const mins = Math.floor(s.t / 60);
@@ -975,7 +1022,7 @@ export class Game {
       h('h2', { style: `color:${won ? '#8ff0ff' : '#ff8fa8'}` }, won ? 'Infection cleared!' : `The ${lv.organName.toLowerCase()} ${PLURAL_ORGANS.has(lv.organName) ? 'were' : 'was'} overwhelmed`),
       won
         ? h('div', { class: 'big-stars' }, [0, 1, 2].map((k) => h('span', { style: k < stars ? 'color:#ffd34d;text-shadow:0 0 18px rgba(255,211,77,.7)' : 'color:#26325a' }, '★')))
-        : h('p', null, loseTip(lv, s)),
+        : h('p', { class: 'why' }, lossReason(s, this.sent, s.atp) ?? loseTip(lv, s)),
       h(
         'div',
         { class: 'stats' },
@@ -987,12 +1034,31 @@ export class Game {
       newMemory.length
         ? h('p', { style: 'color:#d9c8ff' }, `★ New immune memory: ${newMemory.map((g) => GERMS[g].name).join(', ')}. In future levels, dendritic cells raise this antigen faster and B cells against it respond faster.`)
         : null,
-      h('div', { class: 'fact' }, h('b', null, 'Did you know? '), lv.fact),
+      easier
+        ? h(
+            'div',
+            { class: 'easier' },
+            h('span', null, `Having a hard time? ${DIFFICULTIES.booster.name} is the easy setting: gentler germs and more ATP.`),
+            h(
+              'button',
+              {
+                class: 'btn small',
+                onclick: () => {
+                  this.app.save.settings.difficulty = 'booster';
+                  this.app.persist();
+                  this.app.startLevel(lv.id);
+                },
+              },
+              'Switch to easy',
+            ),
+          )
+        : h('div', { class: 'fact' }, h('b', null, 'Did you know? '), lv.fact),
       h(
         'div',
         { class: 'buttons' },
         h('button', { class: 'btn ghost', onclick: () => this.app.showMap() }, 'World map'),
         h('button', { class: 'btn', onclick: () => this.app.startLevel(lv.id) }, won ? 'Replay' : 'Try again'),
+        !won && lessonSteps(lv.id).length && this.app.save.tutorialDone[lv.id] ? h('button', { class: 'btn', onclick: () => this.app.startLevel(lv.id, true) }, 'Try again with tutorial') : null,
         won && next ? h('button', { class: 'btn', style: 'border-color:#8ff0ff', onclick: () => this.app.startLevel(next) }, 'Next level ›') : null,
       ),
     );
@@ -1017,293 +1083,124 @@ export class Game {
     return { x: (r.left - st.left) / st.scale, y: (r.top - st.top) / st.scale, w: r.width / st.scale, h: r.height / st.scale };
   }
 
-  /** Spotlight around the first cell that lives in this level's tissue. */
-  private residentRect(): TutRect | null {
-    const c = this.sim.cells.find((x) => x.resident);
-    if (!c) return null;
-    return this.worldRect(c.x - 56, c.y - 56, 112, 112, true);
-  }
-
   /** A spotlight around part of the world, in stage coordinates. */
   private worldRect(x: number, y: number, w: number, h: number, round = false): TutRect {
     return { ...this.app.worldRectToStage(x, y, w, h), round };
   }
 
-  private tutorialSteps(): TutStep[] {
-    const lv = this.level;
-    const v = this.sim.vessel;
-    const main = v.paths[0];
-    const mid = { x: 0, y: 0 };
-    v.point(0, main.endS * 0.45, 0, mid);
-    switch (lv.id) {
-      case '1-1':
-        return [
-          {
-            text: this.app.portrait
-              ? 'Germs are invading! <b>Bacteria</b> drift in from the <b>top</b> and try to reach the <b>heart</b> at the bottom.'
-              : 'Germs are invading! <b>Bacteria</b> drift in from the <b>right</b> and try to reach the <b>heart</b> on the left.',
-            target: () => this.worldRect(1250, 280, 340, 420),
-            wait: 'next',
-            side: 'left',
-          },
-          {
-            text: 'Keep the heart healthy. Each germ that reaches it does damage. If this bar empties, you lose.',
-            target: () => this.elRect('.organ-bar'),
-            wait: 'next',
-            side: 'below',
-          },
-          {
-            text: 'This is your <b>ATP</b>, the energy your cells run on. It refills over time. Every cell costs ATP.',
-            target: () => this.elRect('.atp'),
-            wait: 'next',
-            side: 'below',
-          },
-          {
-            text: 'Tap inside the blood vessel to place a <b>chemokine signal</b>. Chemokines are chemical trails that guide immune cells to an infection.',
-            target: () => this.worldRect(mid.x - 70, mid.y - 70, 140, 140, true),
-            wait: 'signal',
-            side: 'above',
-          },
-          {
-            text: 'Now tap the <b>Neutrophil</b> card. A neutrophil will swim to your signal. (The signal resets after each cell, so it is always tap, then send.)',
-            target: () => this.cardRect('neutrophil'),
-            wait: 'spawn',
-            side: 'below',
-          },
-          {
-            text: 'Neutrophils hunt germs around the signal and swallow them whole. They only live a short time, so keep sending more as the waves arrive. Tip: tap a germ to make nearby cells focus on it.',
-            wait: 'next',
-            side: 'center',
-          },
-        ];
-      case '1-2':
-        return [
-          {
-            text: 'New cell: the <b>Macrophage</b>. Slower and pricier than a neutrophil, but tough, long-lived, and it can hold two germs at once. Tap any of your cells on the field to upgrade it.',
-            target: () => this.cardRect('macrophage'),
-            wait: 'next',
-            side: 'below',
-          },
-        ];
-      case '1-3':
-        return [
-          {
-            text: 'New cell: the <b>Mast cell</b>. Send it where germs will crowd. It holds three histamine bursts that slow every germ nearby, and the first one calls in two free neutrophils. It stays where you send it.',
-            target: () => this.cardRect('mast'),
-            wait: 'next',
-            side: 'below',
-          },
-        ];
-      case '1-4':
-        return [
-          {
-            text: 'These <b>encapsulated bacteria</b> wear a slippery sugar capsule that phagocytes slide off. You need <b>antibodies</b>. First tap near one, then send a <b>Dendritic cell</b> to grab a piece of it (an antigen).',
-            target: () => this.cardRect('dendritic'),
-            wait: 'next',
-            side: 'below',
-          },
-        ];
-      case '1-5':
-        return [
-          {
-            text: 'New cell: the <b>Helper T cell</b>. Place it near B cells and phagocytes: everything inside its glow fights harder. Watch out: <b>toxin bacteria</b> poison the intestines from afar until antibodies neutralise them.',
-            target: () => this.cardRect('helperT'),
-            wait: 'next',
-            side: 'below',
-          },
-        ];
-      case '1-6':
-        return [
-          {
-            text: 'Meningitis! Germs now pour in from <b>two branches</b> at once. Split your defences, and remember your antibodies.',
-            target: () => this.worldRect(1180, 140, 420, 720),
-            wait: 'next',
-            side: 'left',
-          },
-        ];
-      case '2-1':
-        return [
-          {
-            text: 'Viruses are too small to chase easily, and they hide inside your own cells. When one gets into a cell of the vessel wall, that cell becomes an <b>infected cell</b> and starts releasing new viruses.',
-            wait: 'next',
-            side: 'center',
-          },
-          {
-            text: 'New cell: the <b>Killer T cell</b>. It makes infected cells self-destruct. It can only work once a <b>dendritic cell</b> has brought back a virus antigen, so send one of those first.',
-            target: () => this.cardRect('killerT'),
-            wait: 'next',
-            side: 'below',
-          },
-          {
-            text: 'Infected cells wear <b>ID badges</b> (MHC-I) that show bits of the virus inside. That is how killer T cells spot them. Macrophages can still eat free viruses.',
-            wait: 'next',
-            side: 'center',
-          },
-        ];
-      case '2-4':
-        return [
-          {
-            text: 'New cell: the <b>NK cell</b> (natural killer). Herpes makes infected cells pull down their ID badges to hide from killer T cells. NK cells kill any cell with missing badges, and they need no antigen.',
-            target: () => this.cardRect('nk'),
-            wait: 'next',
-            side: 'below',
-          },
-        ];
-      case '2-6':
-        return [
-          {
-            text: 'This flu has <b>drifted</b>: its surface spikes changed, so antibodies made against the old strain only half work on it. Killer T cells check the virus\'s insides, which barely change, so they still work fully.',
-            wait: 'next',
-            side: 'center',
-          },
-        ];
-      case '3-1':
-        return [
-          {
-            text: '<b>Yeast</b> is a fungus. Each yeast cell can bud off new cells twice, so stop it early. Neutrophils are the best yeast hunters.',
-            wait: 'next',
-            side: 'center',
-          },
-        ];
-      case '3-2':
-        return [
-          {
-            text: 'Mould <b>spores</b> drift in the blood. Any that escape will sprout into <b>hyphae</b> on the vessel wall: far too big to swallow, and they slowly eat into the lungs. Macrophages eat spores; neutrophils fight hyphae.',
-            wait: 'next',
-            side: 'center',
-          },
-        ];
-      case '3-3':
-        return [
-          {
-            text: 'New cell: the <b>Eosinophil</b>. Worms like this blood fluke are far too big to swallow. Eosinophils cling on and blast them with toxic granules, and antibodies on the worm make the blasts stronger.',
-            target: () => this.cardRect('eosinophil'),
-            wait: 'next',
-            side: 'below',
-          },
-        ];
-      case '3-4':
-        return [
-          {
-            text: '<b>Malaria</b> parasites dive into red blood cells within seconds, where antibodies can\'t reach them. Coat them in antibodies first, and macrophages will remove the infected red cells.',
-            wait: 'next',
-            side: 'center',
-          },
-        ];
-      case '4-1':
-        return [
-          {
-            text: 'These <b>sensitised mast cells</b> live here. They react whenever the allergen drifts past, releasing histamine and raising <b>inflammation</b>.',
-            target: () => this.residentRect(),
-            wait: 'next',
-            side: 'below',
-          },
-          {
-            text: 'Watch the <b>inflammation</b> meter. Above the line, inflammation damages the airway.',
-            target: () => this.elRect('.inflam-bar'),
-            wait: 'next',
-            side: 'below',
-          },
-          {
-            text: 'New cell: the <b>Regulatory T cell</b>. Mast cells inside its glow stay calm, and it brings inflammation down. Let macrophages clear the allergen quietly.',
-            target: () => this.cardRect('treg'),
-            wait: 'next',
-            side: 'below',
-          },
-        ];
-      case '4-2':
-        return [
-          {
-            text: 'You need neutrophils for the bacteria, but every neutrophil, and every NET, adds inflammation. Inside a regulatory T cell\'s glow, reactions add far less.',
-            target: () => this.elRect('.inflam-bar'),
-            wait: 'next',
-            side: 'below',
-          },
-        ];
-      case '4-4':
-        return [
-          {
-            text: '<b>Rogue T cells</b> are your own cells, so phagocytes leave them alone. A <b>regulatory T cell</b> switches them off, and then macrophages can clear them away.',
-            target: () => this.cardRect('treg'),
-            wait: 'next',
-            side: 'below',
-          },
-        ];
-      case '4-5':
-        return [
-          {
-            text: '<b>Tumour cells</b> are your own cells gone wrong. Killer T cells kill them once a dendritic cell presents the tumour antigen. <b>Stealth</b> tumour cells hide their ID badges, so send NK cells for those.',
-            wait: 'next',
-            side: 'center',
-          },
-        ];
-      case '5-2':
-        return [
-          {
-            text: 'HIV homes in on <b>helper T cells</b>, including the ones that live in this lymph node, and turns them into virus factories. Block HIV with antibodies before it reaches them.',
-            target: () => this.residentRect(),
-            wait: 'next',
-            side: 'below',
-          },
-        ];
-      case '5-5':
-        return [
-          {
-            text: 'In a <b>cytokine storm</b>, every germ left alive keeps pushing inflammation up. Clear germs fast, and keep regulatory T cells near the fighting.',
-            target: () => this.elRect('.inflam-bar'),
-            wait: 'next',
-            side: 'below',
-          },
-        ];
-      case '5-6':
-        return [
-          {
-            text: 'Sepsis: everything at once, from three directions, and the germs themselves drive inflammation up. Use everything you have learned.',
-            wait: 'next',
-            side: 'center',
-          },
-        ];
-    }
-    return [];
+  private spotRect(spot: Spot): TutRect | null {
+    if (!spot) return null;
+    if (spot.k === 'card') return this.cardRect(spot.type);
+    if (spot.k === 'ui') return this.elRect(spot.sel);
+    // small germs on a small screen still get a ring big enough to see and tap
+    const least = 34 / this.app.worldScaleOnStage();
+    const r = Math.max(spot.r, least);
+    return this.worldRect(spot.x - r, spot.y - r, r * 2, r * 2, true);
   }
 
-  private startTutorial() {
-    const id = this.level.id;
-    if (!this.forceTutorial && this.app.save.tutorialDone[id]) return;
-    const steps = this.tutorialSteps();
-    if (!steps.length) return;
-    this.tutorial = new Tutorial(this.root, steps, {
-      setPaused: (p) => (this.tutPaused = p),
-      geometry: () => ({ w: this.app.stageW, h: this.app.stageH, portrait: this.app.portrait }),
-      onFinish: () => {
-        this.app.save.tutorialDone[id] = true;
+  private helpHooks(): TutHooks {
+    // the strip of text goes along whichever edge the vessel leaves more room at
+    const p = { x: 0, y: 0 };
+    let low = 0;
+    let high = Infinity;
+    this.sim.vessel.paths.forEach((path, i) => {
+      for (let s = 0; s < path.endS; s += 40) {
+        this.sim.vessel.point(i, s, 0, p);
+        if (p.x < 480 || p.x > 1120) continue;
+        const hw = this.sim.vessel.halfWidth(i, s);
+        low = Math.max(low, p.y + hw);
+        high = Math.min(high, p.y - hw);
+      }
+    });
+    const bannerTop = high - 120 > 850 - low;
+    return {
+      rect: (spot) => this.spotRect(spot),
+      geometry: () => ({ w: this.app.stageW, h: this.app.stageH, portrait: this.app.portrait, top: this.hudBottom(), bannerTop }),
+      onSkip: () => {
+        this.lesson?.skipAll();
+        this.app.save.tutorialDone[this.level.id] = true;
         this.app.persist();
       },
-    });
+    };
   }
 
-  /** Level 1-4: once the first antigen arrives, show how to send a B cell. */
-  private tutorialAntigen() {
-    if (this.level.id !== '1-4' || this.app.save.tutorialDone['1-4-b']) return;
-    this.app.save.tutorialDone['1-4-b'] = true;
-    this.app.persist();
-    this.tutorial = new Tutorial(
-      this.root,
-      [
-        {
-          text: 'Antigen presented! <b>B cells</b> can now make antibodies against that germ. Tap the B cell card and choose which germ its antibodies should target.',
-          target: () => this.cardRect('bcell'),
-          wait: 'bdrop',
-          side: 'below',
-        },
-      ],
-      {
-        setPaused: (p) => (this.tutPaused = p),
-        onFinish: () => {},
-        geometry: () => ({ w: this.app.stageW, h: this.app.stageH, portrait: this.app.portrait }),
-      },
-    );
+  /** Whether this level's tutorial will run when the player presses Start. */
+  private wantsLesson(): boolean {
+    return this.forceTutorial || !this.app.save.tutorialDone[this.level.id];
   }
+
+  /** Sets up the level's tutorial, and the coach for players still learning it. */
+  private startHelp() {
+    const hooks = this.helpHooks();
+    const steps = lessonSteps(this.level.id);
+    if (steps.length && this.wantsLesson()) {
+      this.lesson = new Lesson(this.sim, steps, pressVerb());
+      this.lessonView = new TutorialView(this.root, this.lesson, hooks);
+    }
+    const save = this.app.save;
+    if (save.settings.hints && save.settings.difficulty !== 'storm' && !(save.stars[this.level.id] > 0 && !this.forceTutorial)) {
+      this.coach = new Coach(this.sim, pressVerb());
+      this.coachView = new CoachView(this.root, hooks, () => this.coach?.close());
+    }
+  }
+
+  /** Runs the tutorial and the coach, every frame. `dt` is the game time that just passed. */
+  private updateHelp(dt: number) {
+    if (!this.started || this.ended) return;
+    const l = this.lesson;
+    const menuOpen = !!this.dropdown || !!this.popup;
+    if (l) {
+      const was = l.version;
+      // a paused step never jumps in over a menu the player is using, or while they have paused the game
+      l.update(dt, !menuOpen && !this.userPaused && !this.modalPaused);
+      if (l.version !== was && l.blocking && l.shown?.act !== 'choose' && l.shown?.act !== 'upgrade') this.closePopup();
+      if (l.phase === 'done' && !this.app.save.tutorialDone[this.level.id]) {
+        this.app.save.tutorialDone[this.level.id] = true;
+        this.app.persist();
+      }
+      this.lessonView?.update();
+    }
+    if (this.coach) {
+      this.coach.update(dt, (!l || l.phase === 'idle' || l.phase === 'done') && !menuOpen);
+      this.coachView?.update(this.coach.advice);
+      const card = this.coach.advice?.card ?? null;
+      for (const [type, c] of this.cards) c.el.classList.toggle('hinted', type === card);
+    }
+  }
+
+  /** After a layout change closed the menus: opens the one the current tutorial step points into again. */
+  private restoreLessonMenus() {
+    const act = this.lesson?.blocking ? this.lesson.shown?.act : null;
+    if (act === 'choose' && !this.dropdown) this.openDropdown();
+    else if (act === 'upgrade' && !this.popup && this.lesson!.cellId) this.openPopup(this.lesson!.cellId);
+  }
+
+  private cellSent(type: CellType) {
+    this.sent[type] = (this.sent[type] ?? 0) + 1;
+    if (type === 'bcell') this.lesson?.did('choose', type);
+    else this.lesson?.did('spawn', type);
+    this.coach?.sent();
+  }
+
+  /** The level is over. A tutorial that was cut short by losing comes back next time. */
+  private endHelp(won: boolean) {
+    if (this.lesson && won) {
+      this.app.save.tutorialDone[this.level.id] = true;
+      this.app.persist();
+    }
+    this.lessonView?.destroy();
+    this.coachView?.destroy();
+    this.lesson = null;
+    this.lessonView = null;
+    this.coach = null;
+    this.coachView = null;
+    for (const c of this.cards.values()) c.el.classList.remove('hinted');
+  }
+}
+
+/** "Click" for a mouse, "Tap" for a touch screen. */
+function pressVerb(): 'Click' | 'Tap' {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
 }
 
 /** Organ names that take a plural verb ("the lungs were overwhelmed"). */

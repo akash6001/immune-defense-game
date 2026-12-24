@@ -14,6 +14,8 @@ export interface SaveData {
     musicVolume: number;
     unlockAll: boolean;
     showRanges: boolean;
+    /** Hints during a level the player hasn't beaten yet, when they stop sending cells. */
+    hints: boolean;
     /** Fewer frames, 1x pixel density and a slower-refreshing backdrop, to save battery and heat. */
     batterySaver: boolean;
     /** Screen layout: picked from the screen size, or forced to the phone or desktop layout. */
@@ -31,7 +33,7 @@ function fresh(): SaveData {
     stars: {},
     memory: [],
     tutorialDone: {},
-    settings: { difficulty: 'fever', music: true, sfx: true, volume: 0.6, musicVolume: 0.8, unlockAll: false, showRanges: false, batterySaver: false, layout: 'auto', renderer: 'auto' },
+    settings: { difficulty: 'fever', music: true, sfx: true, volume: 0.6, musicVolume: 0.8, unlockAll: false, showRanges: false, hints: true, batterySaver: false, layout: 'auto', renderer: 'auto' },
   };
 }
 

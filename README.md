@@ -26,6 +26,14 @@ The game has five worlds of six levels each (30 levels), every menu, a guide to 
 | Close a popup | `Esc` |
 | See what a card does (touch) | Press and hold the card. A note shows its name, cost and job without sending the cell. |
 
+### Tutorials and hints
+
+Each new idea is taught in the level where it first matters, by doing it. A step waits for its moment (a germ of that kind on screen, enough ATP for the card), stops the game, lights up one thing and says what to do in a sentence or two. Every step has **Skip tutorial**. To see one again, use **Show the tutorial** on the level's intro, **Restart with tutorial** in the pause menu, or **Settings → Replay all tutorials**. A tutorial runs once: players who have already seen a level's tutorial don't get it again unless they ask.
+
+On a level you haven't beaten yet, a hint also appears if germs are coming and you stop sending cells. It never pauses the game, stays away on Cytokine Storm, and can be switched off in Settings. After a loss, the results say what to change based on how you played, and after two losses in a row on Fever Pitch the game offers the easy setting.
+
+What the tutorials teach and when is in `src/ui/lessons.ts`, with no drawing code, so `npm test` can play them all.
+
 ### On a phone
 
 On a phone the game switches to a phone layout with bigger text and buttons, and plays sideways only: held upright, it pauses and asks you to turn the phone. The cards run along the top bar. **Settings → Screen layout** picks Automatic, Phone or Desktop. To play without the browser bar, add the game to your home screen (on iPhone: Share, then **Add to Home Screen**) and start it from the icon; on Android the **Full screen** button on the home screen and in the pause menu also works. To play the built game on a phone, put `dist/index.html` anywhere the phone can open it, or run `npm run dev -- --host` and open the network address Vite prints on a phone on the same Wi-Fi.
@@ -217,7 +225,7 @@ src/
   data/     cells, germs and difficulties (content.ts), levels, tuned balance
   render/   canvas renderer and procedural neon art for cells, germs and organs
   game/     in-level controller, sound effects, music, save data
-  ui/       menus, world map, guides, settings, spotlight tutorial
+  ui/       menus, world map, guides, settings, tutorials and hints
 sim/        bots, headless harness, worker pool, tuner and reports
 ```
 

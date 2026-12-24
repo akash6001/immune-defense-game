@@ -85,8 +85,8 @@ export function renderHome(app: App) {
         'div',
         { class: 'chips' },
         h('span', null, 'Stars ', h('b', null, `★ ${totalStars(app)} / ${LEVELS.length * 3}`)),
-        h('span', null, 'Difficulty ', h('b', { style: `color:${diff.color}` }, diff.name)),
-        h('span', null, 'Immune memory ', h('b', { style: 'color:#c9a6ff' }, String(app.save.memory.length))),
+        h('span', null, 'Difficulty ', h('b', { style: `color:${diff.color}` }, `${diff.name} (${diff.plain})`)),
+        app.save.memory.length ? h('span', null, 'Immune memory ', h('b', { style: 'color:#c9a6ff' }, String(app.save.memory.length))) : null,
       ),
     ),
   );
@@ -220,7 +220,7 @@ export function renderMap(app: App, worldIdx: number) {
       h(
         'div',
         { class: 'note' },
-        `Difficulty: ${DIFFICULTIES[app.save.settings.difficulty].name}`,
+        `Difficulty: ${DIFFICULTIES[app.save.settings.difficulty].name} (${DIFFICULTIES[app.save.settings.difficulty].plain})`,
         app.save.settings.unlockAll ? ' · Testing mode: all levels unlocked' : '',
       ),
     ),
@@ -288,7 +288,7 @@ export function openSettings(app: App, onClose?: () => void) {
                 draw();
               },
             },
-            h('h4', { style: `color:${d.color}` }, d.name),
+            h('h4', { style: `color:${d.color}` }, `${d.name} (${d.plain})`),
             h('p', null, d.blurb),
           );
         }),
@@ -407,6 +407,7 @@ export function openSettings(app: App, onClose?: () => void) {
       ),
     );
     body.appendChild(h('h3', null, 'Gameplay'));
+    body.appendChild(toggle('Hints when I’m stuck, on levels I haven’t beaten yet', s.hints, (v) => (s.hints = v)));
     body.appendChild(toggle('Always show the range of B cells and mast cells', s.showRanges, (v) => (s.showRanges = v)));
     body.appendChild(
       toggle('Battery saver: fewer frames a second and a lower resolution, so the computer runs cooler', s.batterySaver, (v) => {
@@ -437,7 +438,7 @@ export function openSettings(app: App, onClose?: () => void) {
               app.startLevel('1-1', true);
             },
           },
-          'Replay tutorial',
+          'Replay all tutorials',
         ),
         h(
           'button',

@@ -1,8 +1,8 @@
-// Spotlight tutorial: darkens everything except the one thing to click.
+// Draws the tutorial and the coach's hints. What they say and when is decided in lessons.ts.
 import { h } from './dom';
+import type { Advice, Lesson, Spot } from './lessons';
 
-export type TutWait = 'next' | 'signal' | 'spawn' | 'bdrop' | 'none';
-
+/** An area of the stage to point at. */
 export interface TutRect {
   x: number;
   y: number;
@@ -11,173 +11,251 @@ export interface TutRect {
   round?: boolean;
 }
 
-export interface TutStep {
-  text: string;
-  /** Returns the area to spotlight, in stage coordinates. */
-  target?: () => TutRect | null;
-  wait: TutWait;
-  /** Freeze the game while this step is shown. */
-  pause?: boolean;
-  /** Where to put the text bubble relative to the target. */
-  side?: 'below' | 'above' | 'left' | 'right' | 'center';
-  /** Show without darkening the screen. */
-  soft?: boolean;
+export interface TutHooks {
+  /** Where a spot is on the stage right now. */
+  rect: (spot: Spot) => TutRect | null;
+  /** The stage's size, and whether it is a portrait phone (cards down the left edge, organ at the bottom). */
+  geometry: () => { w: number; h: number; portrait: boolean; top: number; bannerTop: boolean };
+  onSkip: () => void;
 }
 
-export class Tutorial {
+type Side = 'below' | 'above' | 'left' | 'right' | 'center';
+
+export class TutorialView {
   private el: HTMLElement;
-  private i = -1;
-  done = false;
+  private drawn = -1;
+  private banner: Banner;
+
   constructor(
-    private stage: HTMLElement,
-    private steps: TutStep[],
-    private hooks: {
-      setPaused: (p: boolean) => void;
-      onFinish: () => void;
-      /** The stage's size, and whether it is a portrait phone (cards down the left edge, organ at the bottom). */
-      geometry?: () => { w: number; h: number; portrait: boolean };
-    },
+    stage: HTMLElement,
+    private lesson: Lesson,
+    private hooks: TutHooks,
   ) {
     this.el = h('div', { class: 'tut' });
     stage.appendChild(this.el);
-    this.next();
+    this.banner = new Banner(stage, hooks);
   }
 
-  get current(): TutStep | null {
-    return this.i >= 0 && this.i < this.steps.length ? this.steps[this.i] : null;
-  }
-
-  next() {
-    this.i++;
-    if (this.i >= this.steps.length) {
-      this.finish();
-      return;
-    }
-    this.render();
-  }
-
-  /** Called by the game when something happens that a step may be waiting for. */
-  notify(kind: TutWait) {
-    const s = this.current;
-    if (s && s.wait === kind) this.next();
-  }
-
-  finish() {
-    if (this.done) return;
-    this.done = true;
+  destroy() {
     this.el.remove();
-    this.hooks.setPaused(false);
-    this.hooks.onFinish();
+    this.banner.hide();
   }
 
-  /** Re-position after layout changes (e.g. a card appeared). */
+  /** Draw again from scratch, e.g. after the screen changed shape. */
   refresh() {
-    if (!this.done) this.render();
+    this.drawn = -1;
   }
 
-  private render() {
-    const s = this.steps[this.i];
-    this.hooks.setPaused(s.pause !== false);
-    this.el.innerHTML = '';
-    const r = s.target ? s.target() : null;
-    const geo = this.hooks.geometry?.() ?? { w: 1600, h: 900, portrait: false };
+  /** Called every frame. */
+  update() {
+    const l = this.lesson;
+    if (this.drawn !== l.version) {
+      this.drawn = l.version;
+      this.el.replaceChildren();
+      if (l.blocking) this.drawPaused();
+    }
+    if (l.phase === 'saving' || (l.phase === 'show' && !l.blocking)) {
+      this.banner.show('lesson' + l.i, l.text(), l.spot(), [
+        l.phase === 'show' && !l.step!.cell ? { label: 'Got it', click: () => l.press() } : null,
+        { label: 'Skip tutorial', quiet: true, click: () => this.hooks.onSkip() },
+      ]);
+    } else this.banner.hide();
+  }
+
+  /** The player clicked something that isn't lit: point at the bubble instead of doing nothing. */
+  nudge() {
+    const b = this.el.querySelector('.bubble');
+    if (!b) return;
+    b.classList.remove('nudge');
+    void (b as HTMLElement).offsetWidth;
+    b.classList.add('nudge');
+  }
+
+  private drawPaused() {
+    const l = this.lesson;
+    const s = l.shown!;
+    const r = this.hooks.rect(l.spot());
+    const geo = this.hooks.geometry();
     const W = geo.w;
     const H = geo.h;
-    if (!s.soft) {
-      let hole = '';
-      if (r) {
-        const pad = 10;
-        const x = r.x - pad;
-        const y = r.y - pad;
-        const w = r.w + pad * 2;
-        const hh = r.h + pad * 2;
-        if (r.round) {
-          const cx = x + w / 2;
-          const cy = y + hh / 2;
-          const rr = Math.max(w, hh) / 2;
-          hole = `M ${cx - rr} ${cy} a ${rr} ${rr} 0 1 0 ${rr * 2} 0 a ${rr} ${rr} 0 1 0 ${-rr * 2} 0 Z`;
-        } else {
-          const k = 16;
-          hole = `M ${x + k} ${y} H ${x + w - k} Q ${x + w} ${y} ${x + w} ${y + k} V ${y + hh - k} Q ${x + w} ${y + hh} ${x + w - k} ${y + hh} H ${x + k} Q ${x} ${y + hh} ${x} ${y + hh - k} V ${y + k} Q ${x} ${y} ${x + k} ${y} Z`;
-        }
-        // blockers around the hole so only the highlighted thing can be clicked
-        const bx = Math.max(0, x);
-        const by = Math.max(0, y);
-        const bw = Math.min(W, x + w) - bx;
-        const bh = Math.min(H, y + hh) - by;
-        const blocks = [
-          [0, 0, W, by],
-          [0, by + bh, W, H - by - bh],
-          [0, by, bx, bh],
-          [bx + bw, by, W - bx - bw, bh],
-        ];
-        for (const [l, t, ww, hh2] of blocks) {
-          if (ww > 0 && hh2 > 0) this.el.appendChild(h('div', { class: 'blocker', style: `left:${l}px;top:${t}px;width:${ww}px;height:${hh2}px` }));
-        }
-        if (s.wait === 'next') {
-          // nothing to click in the hole either
-          this.el.appendChild(h('div', { class: 'blocker', style: `left:${bx}px;top:${by}px;width:${bw}px;height:${bh}px` }));
-        }
-        this.el.appendChild(
-          h('div', {
-            class: 'ring',
-            style: `left:${x}px;top:${y}px;width:${r.round ? Math.max(w, hh) : w}px;height:${r.round ? Math.max(w, hh) : hh}px;${r.round ? '' : 'border-radius:16px;'}${r.round ? `margin-left:${(w - Math.max(w, hh)) / 2}px;margin-top:${(hh - Math.max(w, hh)) / 2}px` : ''}`,
-          }),
-        );
+    const block = (x: number, y: number, w: number, hh: number) => {
+      if (w > 0 && hh > 0) this.el.appendChild(h('div', { class: 'blocker', style: `left:${x}px;top:${y}px;width:${w}px;height:${hh}px`, onpointerdown: () => this.nudge() }));
+    };
+    let hole = '';
+    if (r) {
+      const pad = r.round ? 0 : 8;
+      let x = r.x - pad;
+      let y = r.y - pad;
+      let w = r.w + pad * 2;
+      let hh = r.h + pad * 2;
+      if (r.round) {
+        const d = Math.max(w, hh);
+        x -= (d - w) / 2;
+        y -= (d - hh) / 2;
+        w = hh = d;
+        const rr = d / 2;
+        hole = `M ${x} ${y + rr} a ${rr} ${rr} 0 1 0 ${d} 0 a ${rr} ${rr} 0 1 0 ${-d} 0 Z`;
       } else {
-        this.el.appendChild(h('div', { class: 'blocker', style: `left:0;top:0;width:${W}px;height:${H}px` }));
+        const k = 16;
+        hole = `M ${x + k} ${y} H ${x + w - k} Q ${x + w} ${y} ${x + w} ${y + k} V ${y + hh - k} Q ${x + w} ${y + hh} ${x + w - k} ${y + hh} H ${x + k} Q ${x} ${y + hh} ${x} ${y + hh - k} V ${y + k} Q ${x} ${y} ${x + k} ${y} Z`;
       }
-      const svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><path fill-rule="evenodd" fill="rgba(2,5,14,0.74)" d="M0 0 H ${W} V ${H} H 0 Z ${hole}"/></svg>`;
-      this.el.insertAdjacentHTML('afterbegin', svg);
-    }
-    // text bubble
+      if (s.mode === 'do') {
+        // blockers around the hole, so only the highlighted thing can be clicked
+        const x0 = Math.max(0, x);
+        const y0 = Math.max(0, y);
+        const x1 = Math.min(W, x + w);
+        const y1 = Math.min(H, y + hh);
+        block(0, 0, W, y0);
+        block(0, y1, W, H - y1);
+        block(0, y0, x0, y1 - y0);
+        block(x1, y0, W - x1, y1 - y0);
+      } else block(0, 0, W, H);
+      this.el.appendChild(h('div', { class: 'ring' + (s.mode === 'do' ? ' act' : ''), style: `left:${x}px;top:${y}px;width:${w}px;height:${hh}px;${r.round ? '' : 'border-radius:16px'}` }));
+      if (s.mode === 'do' && r.round) this.el.appendChild(h('div', { class: 'finger', style: `left:${x + w / 2}px;top:${y + hh / 2}px` }));
+    } else block(0, 0, W, H);
+    this.el.insertAdjacentHTML(
+      'afterbegin',
+      `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><path fill-rule="evenodd" fill="rgba(2,5,14,${s.mode === 'do' ? 0.62 : 0.55})" d="M0 0 H ${W} V ${H} H 0 Z ${hole}"/></svg>`,
+    );
+    const last = l.i === l.steps.length - 1;
     const bubble = h(
       'div',
       { class: 'bubble' },
-      h('div', { class: 'step' }, `TUTORIAL ${this.i + 1} / ${this.steps.length}`),
-      h('div', { html: s.text }),
-      s.wait === 'next' ? h('button', { class: 'btn small', onclick: () => this.next() }, this.i === this.steps.length - 1 ? 'Let’s go!' : 'Next ›') : null,
-      s.wait !== 'next' && s.soft ? h('button', { class: 'btn small ghost', style: 'margin-left:8px', onclick: () => this.next() }, 'Got it') : null,
+      h('div', { class: 'say', html: l.text() }),
+      h(
+        'div',
+        { class: 'foot' },
+        s.mode === 'read' ? h('button', { class: 'btn small go', onclick: () => l.press() }, s.button ?? (last ? 'Got it' : 'Next ›')) : null,
+        s.later ? h('button', { class: 'btn small ghost', onclick: () => l.press() }, s.later) : null,
+        h('div', { class: 'spacer' }),
+        last ? null : h('button', { class: 'skip', onclick: () => this.hooks.onSkip() }, 'Skip tutorial'),
+      ),
     );
-    // measure the bubble first, so long texts are placed (and kept on screen) by their real height
-    bubble.style.visibility = 'hidden';
     this.el.appendChild(bubble);
-    const bh = bubble.offsetHeight || 210;
-    const bw = bubble.offsetWidth || 420;
-    let bx = (W - bw) / 2;
-    let by = 360;
-    let side = s.side ?? (r ? (r.y > H / 2 ? 'above' : 'below') : 'center');
-    if (r && geo.portrait) {
+    place(bubble, r, s.side, geo);
+  }
+}
+
+/** Puts a bubble beside what it talks about, kept on screen. */
+function place(bubble: HTMLElement, r: TutRect | null, want: Side | undefined, geo: { w: number; h: number; portrait: boolean }) {
+  const W = geo.w;
+  const H = geo.h;
+  // measured first, so long texts are placed by their real height
+  const bh = bubble.offsetHeight || 190;
+  const bw = bubble.offsetWidth || 420;
+  const m = Math.min(20, W * 0.02);
+  let side: Side = r ? (want ?? (r.y > H / 2 ? 'above' : 'below')) : 'center';
+  let bx = (W - bw) / 2;
+  let by = (H - bh) / 2;
+  if (r && side !== 'center') {
+    if (geo.portrait) {
       // The world is turned on a portrait phone: what was to the left (towards the organ)
       // is now below, and the cards run down the left edge, so their bubbles go beside them.
       if (r.x + r.w < W * 0.3 && (side === 'below' || side === 'above')) side = 'right';
       else if (side === 'left') side = 'below';
       else if (side === 'right') side = 'above';
     }
-    if (r && side === 'right' && r.x + r.w + 40 + bw > W - 10) side = r.y > H / 2 ? 'above' : 'below';
-    if (r && side === 'left' && r.x - 40 - bw < 10) side = r.y > H / 2 ? 'above' : 'below';
-    if (r && side === 'below' && r.y + r.h + 30 + bh > H - 20) side = 'above';
-    else if (r && side === 'above' && r.y - 30 - bh < 20) side = 'below';
-    if (r && side !== 'center') {
-      if (side === 'below') {
-        bx = r.x + r.w / 2 - bw / 2;
-        by = r.y + r.h + 30;
-      } else if (side === 'above') {
-        bx = r.x + r.w / 2 - bw / 2;
-        by = r.y - 30 - bh;
-      } else if (side === 'left') {
-        bx = r.x - 40 - bw;
-        by = r.y + r.h / 2 - bh / 2;
-      } else {
-        bx = r.x + r.w + 40;
-        by = r.y + r.h / 2 - bh / 2;
-      }
-    } else if (side === 'center') by = (H - bh) / 2;
-    const m = Math.min(20, W * 0.02);
-    bx = Math.max(m, Math.min(W - bw - m, bx));
-    by = Math.max(m, Math.min(H - bh - m, by));
-    bubble.style.left = bx + 'px';
-    bubble.style.top = by + 'px';
-    bubble.style.visibility = '';
+    const fits: Record<Exclude<Side, 'center'>, boolean> = {
+      right: r.x + r.w + 30 + bw <= W - m,
+      left: r.x - 30 - bw >= m,
+      below: r.y + r.h + 24 + bh <= H - m,
+      above: r.y - 24 - bh >= m,
+    };
+    // the first side with room, so the bubble doesn't cover the thing it points at
+    if (!fits[side]) side = (['below', 'above', 'left', 'right'] as const).find((k) => fits[k]) ?? side;
+    if (side === 'below' || side === 'above') {
+      bx = r.x + r.w / 2 - bw / 2;
+      by = side === 'below' ? r.y + r.h + 24 : r.y - 24 - bh;
+    } else {
+      bx = side === 'left' ? r.x - 30 - bw : r.x + r.w + 30;
+      by = r.y + r.h / 2 - bh / 2;
+    }
+  }
+  bubble.style.left = `${Math.max(m, Math.min(W - bw - m, bx))}px`;
+  bubble.style.top = `${Math.max(m, Math.min(H - bh - m, by))}px`;
+}
+
+interface BannerButton {
+  label: string;
+  quiet?: boolean;
+  click: () => void;
+}
+
+/** A slim strip of text shown while the game keeps running, with a ring that follows what it talks about. */
+export class Banner {
+  private el: HTMLElement | null = null;
+  private ring: HTMLElement | null = null;
+  private say: HTMLElement | null = null;
+  private key = '';
+  private html = '';
+
+  constructor(
+    private stage: HTMLElement,
+    private hooks: Pick<TutHooks, 'rect' | 'geometry'>,
+    private kind = '',
+  ) {}
+
+  show(key: string, html: string, spot: Spot, buttons: (BannerButton | null)[]) {
+    if (!this.el || this.key !== key) {
+      this.hide();
+      this.key = key;
+      this.say = h('div', { class: 'say' });
+      this.el = h(
+        'div',
+        { class: `banner ${this.kind}` },
+        this.say,
+        buttons.map((b) => (b ? h('button', { class: b.quiet ? 'skip' : 'btn small', onclick: b.click }, b.label) : null)),
+      );
+      this.ring = h('div', { class: 'ring live' });
+      this.stage.append(this.ring, this.el);
+    }
+    if (this.html !== html) {
+      this.html = html;
+      this.say!.innerHTML = html;
+    }
+    const geo = this.hooks.geometry();
+    this.el.style.top = geo.bannerTop ? `${geo.top + 10}px` : '';
+    this.el.classList.toggle('top', geo.bannerTop);
+    this.stage.classList.toggle('strip-top', geo.bannerTop);
+    const r = this.hooks.rect(spot);
+    const st = this.ring!.style;
+    st.display = r ? '' : 'none';
+    if (r) {
+      const pad = r.round ? 0 : 6;
+      st.left = `${r.x - pad}px`;
+      st.top = `${r.y - pad}px`;
+      st.width = `${r.w + pad * 2}px`;
+      st.height = `${r.h + pad * 2}px`;
+      st.borderRadius = r.round ? '999px' : '16px';
+    }
+  }
+
+  hide() {
+    if (this.el) this.stage.classList.remove('strip-top');
+    this.el?.remove();
+    this.ring?.remove();
+    this.el = this.ring = this.say = null;
+    this.key = this.html = '';
+  }
+}
+
+/** The coach's hint, drawn as a banner with the card to use lit up. */
+export class CoachView {
+  private banner: Banner;
+  constructor(
+    stage: HTMLElement,
+    hooks: Pick<TutHooks, 'rect' | 'geometry'>,
+    private onClose: () => void,
+  ) {
+    this.banner = new Banner(stage, hooks, 'coach');
+  }
+
+  update(a: Advice | null) {
+    if (!a) return this.banner.hide();
+    this.banner.show(a.key, a.text, a.spot, [{ label: '✕', quiet: true, click: this.onClose }]);
+  }
+
+  destroy() {
+    this.banner.hide();
   }
 }
