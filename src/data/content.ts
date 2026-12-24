@@ -125,7 +125,7 @@ export const CELLS: Record<CellType, CellDef> = {
     type: 'neutrophil',
     name: 'Neutrophil',
     color: '#5fe3ea',
-    short: 'The most common white blood cell and the first to reach an infection.',
+    short: 'Fast and cheap. Eats germs one at a time, but doesn’t live long.',
     body:
       'Neutrophils pour out of the bone marrow by the billion and race to any infection, where they swallow bacteria and destroy them. They only live for about a day. When overwhelmed, a neutrophil can burst open in a process called NETosis, throwing out a sticky web of DNA (a NET) that traps germs.',
     tip: 'Cheap and fast to recharge. Send them in steady streams. When swarmed or badly hurt, a neutrophil bursts into a NET that traps and damages nearby germs.',
@@ -150,7 +150,7 @@ export const CELLS: Record<CellType, CellDef> = {
     type: 'macrophage',
     name: 'Macrophage',
     color: '#62e59a',
-    short: 'A large, long-lived cell that swallows germs whole and digests them.',
+    short: 'The “big eater”. Slow and tough, eats two germs at once and lives a long time.',
     body:
       'Macrophages ("big eaters") patrol tissues for months. They engulf germs, dead cells and debris, and digest them in acid-filled compartments. Signals from helper T cells "activate" them, making them far deadlier.',
     tip: 'Tough and long-lived. Holds two germs at once while digesting them, and swallows antibody-coated germs much faster.',
@@ -177,7 +177,7 @@ export const CELLS: Record<CellType, CellDef> = {
     type: 'mast',
     name: 'Mast cell',
     color: '#f5a84a',
-    short: 'A sentinel packed with histamine that raises the alarm and slows invaders.',
+    short: 'Doesn’t eat germs. Bursts with histamine, which slows every germ around it.',
     body:
       'Mast cells sit beside blood vessels, full of granules of histamine. When they sense danger they release it all at once (degranulation), which widens vessels, slows blood flow and calls more white blood cells in. The same reaction causes the swelling and itching of allergies.',
     tip: 'Place it where germs will crowd. It holds three histamine bursts: each one slows every germ nearby, and the first also calls in two free neutrophils. Once there, it edges towards the thickest crowd nearby.',
@@ -205,7 +205,7 @@ export const CELLS: Record<CellType, CellDef> = {
     type: 'dendritic',
     name: 'Dendritic cell',
     color: '#ffd65c',
-    short: 'A scout that grabs pieces of germs (antigens) and shows them to the adaptive immune system.',
+    short: 'A scout. Brings back a sample of a germ (an antigen), which B cells and killer T cells need.',
     body:
       'Dendritic cells sample everything around them with long arms. When they catch a germ, they carry its antigens to a lymph node and present them to T and B cells. This is the bridge between the fast innate response and the targeted adaptive response.',
     tip: 'Send one towards a germ type you need antigens for. It touches a germ, then leaves to present the antigen, unlocking and strengthening B cells against that germ. Hidden once every antigen is maxed.',
@@ -230,7 +230,7 @@ export const CELLS: Record<CellType, CellDef> = {
     type: 'bcell',
     name: 'B cell',
     color: '#b18cff',
-    short: 'Makes antibodies, Y-shaped proteins that lock onto one specific germ.',
+    short: 'Fires antibodies that stick to one kind of germ and make it easy to eat. Needs a sample first.',
     body:
       'Each B cell recognises one antigen. Once a dendritic cell has presented that antigen and helper T cells give the go-ahead, B cells turn into plasma cells that release thousands of antibodies a second. Antibodies coat germs so phagocytes can grab them (opsonisation), block toxins (neutralisation) and clump germs together.',
     tip: 'Needs an antigen first. Pick which germ it targets when you send it. Its antibodies tag germs from long range so neutrophils and macrophages can swallow even slippery, capsule-coated bacteria, and they switch off toxins.',
@@ -259,7 +259,7 @@ export const CELLS: Record<CellType, CellDef> = {
     type: 'helperT',
     name: 'Helper T cell',
     color: '#7fa8ff',
-    short: 'The coordinator. Its signals switch on B cells and power up phagocytes.',
+    short: 'A booster. B cells and germ-eating cells near it work faster.',
     body:
       'Helper T cells (CD4+ T cells) are activated by dendritic cells that show them an antigen. They then release cytokines, chemical messages that help B cells make more and better antibodies and "activate" macrophages and neutrophils to kill harder.',
     tip: 'Needs at least one antigen. Place it near your B cells and phagocytes: everything inside its glow fights harder, and so do killer T cells and eosinophils. It does not attack.',
@@ -816,6 +816,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
   booster: {
     id: 'booster',
     name: 'Booster Shot',
+    plain: 'easy',
     blurb: 'Your body is vaccinated and well rested. Gentler waves, extra ATP, quicker recharge and a sturdier organ. Good for learning.',
     color: '#6ee7a8',
     hp: 1, count: 1, speed: 0.95, income: 1.1, startAtp: 1.15, organ: 1.25, recharge: 0.92,
@@ -824,6 +825,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
   fever: {
     id: 'fever',
     name: 'Fever Pitch',
+    plain: 'normal',
     blurb: 'A real infection. Germs are tough, ATP is tight and every wave matters. The intended challenge.',
     color: '#ffb347',
     hp: 1, count: 1, speed: 1, income: 1, startAtp: 1, organ: 1, recharge: 1,
@@ -832,6 +834,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDef> = {
   storm: {
     id: 'storm',
     name: 'Cytokine Storm',
+    plain: 'very hard',
     blurb: 'Everything goes wrong at once. Faster germs, scarce ATP, slow recharge, a fragile organ, and no help from immune memory. Very, very hard.',
     color: '#ff6b81',
     hp: 1, count: 1, speed: 1.1, income: 0.88, startAtp: 0.85, organ: 0.75, recharge: 1.12,

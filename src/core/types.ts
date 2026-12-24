@@ -210,6 +210,8 @@ export interface LevelDef {
 export interface DifficultyDef {
   id: DifficultyId;
   name: string;
+  /** The name in everyday words. */
+  plain: string;
   blurb: string;
   color: string;
   hp: number;

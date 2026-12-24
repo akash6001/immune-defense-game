@@ -18,6 +18,8 @@ export class App {
   /** Modals that sit above every screen (guide, settings). */
   overlay: HTMLElement;
   game: Game | null = null;
+  /** Losses in a row on the same level, to know when to offer an easier game. */
+  losses = { level: '', n: 0 };
   /** The sound engine, reachable from the console as immuneDefense.audio for debugging. */
   readonly audio = audio;
   mode: 'home' | 'map' | 'game' = 'home';
