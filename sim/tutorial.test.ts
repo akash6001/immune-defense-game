@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { DT, Sim } from '../src/core/sim';
 import { LEVEL_BY_ID } from '../src/data/levels';
 import type { CellType, GermType } from '../src/core/types';
-import { Coach, Lesson, LESSON_IDS, lessonSteps, lossReason } from '../src/ui/lessons';
+import { Coach, frontGerm, Lesson, LESSON_IDS, lessonSteps, lossReason } from '../src/ui/lessons';
 
 const newSim = (id: string, seed = 1) => new Sim(LEVEL_BY_ID[id], { difficulty: 'fever', seed, memory: [] });
 
@@ -252,4 +252,50 @@ test('after a loss, the reason fits how the player played', () => {
   lungs.stats.cellsSent = 9;
   assert.match(lossReason(lungs, { neutrophil: 9 }, 10)!, /dendritic cell/);
   assert.match(lossReason(lungs, { neutrophil: 8, dendritic: 1 }, 10)!, /B cell/);
+});
+
+test('circles to click hold still, stay ahead of the front germ, and are in line with it', () => {
+  // the practice step of 1-1, for a player who hasn't clicked yet
+  const sim = newSim('1-1');
+  const l = new Lesson(sim, lessonSteps('1-1'));
+  l.i = l.steps.findIndex((s) => s.mode === 'watch' && s.cell);
+  l.phase = 'idle';
+  sim.nextWaveAt = 0;
+  let last: { x: number; y: number } | null = null;
+  let moves = 0;
+  let frames = 0;
+  while (sim.t < 25) {
+    sim.step();
+    if (!frontGerm(sim)) continue;
+    l.update(DT);
+    const spot = l.spot();
+    if (spot?.k !== 'world') continue;
+    frames++;
+    const f = frontGerm(sim)!;
+    assert.ok(spot.x < f.x, `circle at ${spot.x} is behind the germ at ${f.x}`);
+    if (!last || last.x !== spot.x || last.y !== spot.y) {
+      moves++;
+      const across = Math.abs(sim.vessel.project(spot.x, spot.y).d - f.d);
+      assert.ok(across < 45, `new circle is ${across} to the side of the germ`);
+    }
+    last = { x: spot.x, y: spot.y };
+  }
+  assert.ok(frames > 600 && moves < 8, `${moves} moves in ${frames} frames`);
+
+  // the coach's hints: ahead of the front germ, or right on the germ they talk about
+  for (const id of ['1-1', '1-4']) {
+    const s = newSim(id);
+    const c = new Coach(s);
+    let checked = 0;
+    while (s.state === 'playing' && s.t < 80) {
+      s.step();
+      c.update(DT);
+      const a = c.advice;
+      if (a?.spot?.k !== 'world') continue;
+      checked++;
+      if (a.germ) assert.equal(a.spot.x, s.germById.get(a.germ)!.x);
+      else if (a.key === 'idle') assert.ok(a.spot.x < frontGerm(s)!.x, `${id}: hint behind the germs`);
+    }
+    assert.ok(checked > 0, `${id}: no hints with a circle`);
+  }
 });

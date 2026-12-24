@@ -9,7 +9,7 @@ import { clear, h, img, modal, pips } from '../ui/dom';
 import { openGuide, openSettings } from '../ui/screens';
 import { fullscreenLabel, offerFullscreen, toggleFullscreen } from '../ui/fullscreen';
 import { Coach, Lesson, lessonSteps, lossReason, type Spot } from '../ui/lessons';
-import { CoachView, TutorialView, type TutHooks, type TutRect } from '../ui/tutorial';
+import { CoachView, pressVerb, TutorialView, type TutHooks, type TutRect } from '../ui/tutorial';
 import { audio } from './audio';
 
 interface CardRefs {
@@ -1196,11 +1196,6 @@ export class Game {
     this.coachView = null;
     for (const c of this.cards.values()) c.el.classList.remove('hinted');
   }
-}
-
-/** "Click" for a mouse, "Tap" for a touch screen. */
-function pressVerb(): 'Click' | 'Tap' {
-  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
 }
 
 /** Organ names that take a plural verb ("the lungs were overwhelmed"). */

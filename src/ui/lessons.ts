@@ -9,7 +9,8 @@ import { CELLS, GERMS } from '../data/content';
 
 /** What a step points at. */
 export type Spot =
-  | { k: 'world'; x: number; y: number; r: number }
+  /** `click`: a place to click, drawn in gold with a pulsing dot. Without it the ring only says "look at this". */
+  | { k: 'world'; x: number; y: number; r: number; click?: boolean }
   | { k: 'card'; type: CellType }
   | { k: 'ui'; sel: string }
   | null;
@@ -69,6 +70,8 @@ export class Lesson {
   mark = 0;
   /** Goes up whenever what is on screen should be drawn again. */
   version = 0;
+  /** Where a practice step suggests clicking. */
+  readonly aim = new Aim();
   skipped = false;
 
   constructor(
@@ -244,8 +247,54 @@ export function aheadOf(sim: Sim, g: Germ, ahead = 300): { x: number; y: number 
   const endS = sim.vessel.paths[g.path].endS;
   // side branches end where they join: keep the spot on the branch
   const s = Math.min(g.s + ahead, Math.max(g.s, endS - 260));
-  sim.vessel.point(g.path, s, g.d * 0.4, p);
+  // straight ahead of the germ, not off to one side
+  const lim = sim.vessel.halfWidth(g.path, s) - 40;
+  sim.vessel.point(g.path, s, Math.max(-lim, Math.min(lim, g.d)), p);
   return p;
+}
+
+/** How close a germ gets to a suggested spot before the spot moves ahead again. */
+const REACHED = 90;
+
+/**
+ * A suggested place to click while the game runs. It holds still, so it can be clicked, and
+ * moves only when its germ has nearly reached it or is gone.
+ */
+export class Aim {
+  private germ = 0;
+  private s = 0;
+  private x = 0;
+  private y = 0;
+
+  at(sim: Sim, front: Germ | null, dist: number): { x: number; y: number } | null {
+    const g = sim.germById.get(this.germ);
+    if (g && !g.dead && !g.heldBy && this.s - g.s > REACHED) return { x: this.x, y: this.y };
+    if (!front) {
+      this.germ = 0;
+      return null;
+    }
+    const p = aheadOf(sim, front, dist);
+    this.germ = front.id;
+    this.s = front.s + dist;
+    this.x = p.x;
+    this.y = p.y;
+    return p;
+  }
+
+  /** Pick a new place next time. */
+  clear() {
+    this.germ = 0;
+  }
+}
+
+/** The loose germ nearest the organ that is in view. */
+export function frontGerm(sim: Sim): Germ | null {
+  let best: Germ | null = null;
+  for (const g of sim.germs) {
+    if (g.dead || g.heldBy || g.x > IN_VIEW || GERMS[g.type].speed === 0) continue;
+    if (!best || g.x < best.x) best = g;
+  }
+  return best;
 }
 
 const ahead = (...types: GermType[]) => (l: Lesson): Spot => {
@@ -313,7 +362,7 @@ const LESSONS: Record<string, () => Step[]> = {
     read('Here comes one! Purple means <b>bacteria</b>: a germ. The faint red discs are your own red blood cells, so ignore those.', onGerm('bacteria'), sees('bacteria'), { side: 'left' }),
     ...send(
       'neutrophil',
-      (l) => `${l.verb} the glowing circle, in the germ’s path. That leaves a <b>signal</b>: the place your next cell will swim to.`,
+      (l) => `${l.verb} the gold circle, in the germ’s path. That leaves a <b>signal</b>: the place your next cell will swim to.`,
       (l) => `Now ${l.verb.toLowerCase()} the <b>Neutrophil</b> card. It’s a white blood cell that eats germs.`,
       ahead('bacteria'),
     ),
@@ -327,8 +376,25 @@ const LESSONS: Record<string, () => Step[]> = {
     {
       mode: 'watch',
       cell: 'neutrophil',
-      text: (l) => `<b>Your turn: send 2 more.</b> ${l.verb} ahead of the germs, then ${l.verb.toLowerCase()} the card. <b>${Math.min(2, l.sentCount('neutrophil') - l.mark)} / 2</b>`,
-      spot: (l) => (l.sim.signal ? { k: 'card', type: 'neutrophil' } : ahead('bacteria')(l)),
+      text: (l) => {
+        const v = l.verb;
+        const now = l.sim.signal
+          ? l.sim.canSpawn('neutrophil')
+            ? 'Signal placed. The card is recharging, one moment.'
+            : `Signal placed. Now ${v.toLowerCase()} the <b>Neutrophil</b> card.`
+          : l.sim.canSpawn('neutrophil')
+            ? 'The card is recharging, one moment.'
+            : `${v} the gold circle to leave a signal.`;
+        return `<b>Your turn: send 2 more.</b> ${now} <b>${Math.min(2, l.sentCount('neutrophil') - l.mark)} / 2</b>`;
+      },
+      spot: (l) => {
+        if (l.sim.signal) l.aim.clear();
+        // nothing to click while the card recharges
+        if (l.sim.canSpawn('neutrophil')) return null;
+        if (l.sim.signal) return { k: 'card', type: 'neutrophil' };
+        const p = l.aim.at(l.sim, frontGerm(l.sim), 240);
+        return p && { k: 'world', x: p.x, y: p.y, r: 50, click: true };
+      },
       until: (l) => l.sentCount('neutrophil') - l.mark >= 2,
       max: 45,
     },
@@ -584,6 +650,10 @@ export interface Advice {
   text: string;
   spot: Spot;
   card: CellType | null;
+  /** The germ the spot is on, when it should follow it. */
+  germ?: number;
+  /** The spot is this far ahead of the front germ. */
+  ahead?: number;
 }
 
 /** Seconds without sending a cell before the coach speaks up, and how long it stays quiet after being heard or closed. */
@@ -602,6 +672,7 @@ export class Coach {
   private quiet = 0;
   private shownFor = 0;
   private signalFor = 0;
+  private aim = new Aim();
 
   constructor(
     readonly sim: Sim,
@@ -636,6 +707,7 @@ export class Coach {
       if (this.shownFor > STAY || !s.germs.length) this.close();
       // a signal went down, as the advice asked: move on to "now the card"
       else if (this.signalFor > 0 && this.advice.key !== 'card' && this.advice.card) this.show(this.cardAdvice(this.advice.card));
+      else this.track(this.advice);
       return;
     }
     if (this.quiet > 0) return;
@@ -643,9 +715,23 @@ export class Coach {
     if (a) this.show(a);
   }
 
+  /** Keeps the hint's circle with the germ it is about. */
+  private track(a: Advice) {
+    if (a.germ) {
+      const g = this.sim.germById.get(a.germ);
+      if (!g || g.dead || g.heldBy) this.close();
+      else a.spot = { k: 'world', x: g.x, y: g.y, r: g.r + 26, click: true };
+    } else if (a.ahead) {
+      const p = this.aim.at(this.sim, frontGerm(this.sim), a.ahead);
+      a.spot = p && { k: 'world', x: p.x, y: p.y, r: 50, click: true };
+    }
+  }
+
   private show(a: Advice) {
     this.advice = a;
     this.shownFor = 0;
+    this.aim.clear();
+    this.track(a);
   }
 
   private cardAdvice(card: CellType): Advice {
@@ -655,7 +741,7 @@ export class Coach {
   private find(): Advice | null {
     const s = this.sim;
     if (!s.germs.length) return null;
-    const front = this.frontGerm();
+    const front = frontGerm(s);
     const close = !!front && front.s > s.vessel.paths[front.path].endS * 0.6 && front.path === 0;
     if (this.idle < (close ? IDLE_DANGER : IDLE)) return null;
     // a signal waits for a card
@@ -670,15 +756,15 @@ export class Coach {
     // enough cells at work already
     const fighters = s.cells.filter((c) => !c.dead && !c.resident && (c.type === 'neutrophil' || c.type === 'macrophage')).length;
     if (!close && fighters * 2 >= s.germs.length) return null;
-    const p = aheadOf(s, front, close ? 130 : 260);
     const organ = s.level.organName.toLowerCase();
     const v = this.verb;
     return {
       key: close ? 'danger' : 'idle',
       text: close
-        ? `Germs are close to the ${organ}! ${v} in front of them, then ${v.toLowerCase()} the <b>${CELLS[card].name}</b> card.`
-        : `You have <b>${Math.floor(s.atp)} ATP</b> to spend. ${v} ahead of the germs, then ${v.toLowerCase()} the <b>${CELLS[card].name}</b> card.`,
-      spot: { k: 'world', x: p.x, y: p.y, r: 55 },
+        ? `Germs are close to the ${organ}! ${v} the gold circle in front of them, then ${v.toLowerCase()} the <b>${CELLS[card].name}</b> card.`
+        : `You have <b>${Math.floor(s.atp)} ATP</b> to spend. ${v} the gold circle to leave a signal, then ${v.toLowerCase()} the <b>${CELLS[card].name}</b> card.`,
+      spot: null,
+      ahead: close ? 150 : 260,
       card,
     };
   }
@@ -695,17 +781,16 @@ export class Coach {
       const helper: CellType | null = killer && s.level.roster.includes('killerT') ? 'killerT' : ab && s.level.roster.includes('bcell') ? 'bcell' : null;
       const ag = s.agOf(g);
       if (!helper || !ag) continue;
-      const spot: Spot = { k: 'world', x: g.x, y: g.y, r: g.r + 26 };
       const name = GERMS[g.type].name.toLowerCase();
       const ready = helper === 'bcell' ? s.antigen[ag] > 0 : s.killerReady();
       if (!ready) {
         if (has('dendritic') || s.pending[ag] > 0 || s.canSpawn('dendritic')) continue;
-        return { key: 'scout', text: `To beat this one (${name}) you need a sample. ${v} it, then send a <b>Dendritic cell</b>.`, spot, card: 'dendritic' };
+        return { key: 'scout', text: `To beat this one (${name}) you need a sample. ${v} it, then send a <b>Dendritic cell</b>.`, spot: null, germ: g.id, card: 'dendritic' };
       }
       if (has(helper) || s.canSpawn(helper, helper === 'bcell' ? ag : null)) continue;
       return helper === 'bcell'
         ? { key: 'bcell', text: `You have the sample. Now send a <b>B cell</b> and pick ${name}.`, spot: null, card: 'bcell' }
-        : { key: 'killerT', text: `You have the sample. ${v} near the ${name}, then send a <b>Killer T cell</b>.`, spot, card: 'killerT' };
+        : { key: 'killerT', text: `You have the sample. ${v} near the ${name}, then send a <b>Killer T cell</b>.`, spot: null, germ: g.id, card: 'killerT' };
     }
     return null;
   }
@@ -713,19 +798,6 @@ export class Coach {
   private fighter(): CellType | null {
     const order: CellType[] = ['neutrophil', 'macrophage', 'nk', 'killerT'];
     return order.find((t) => this.sim.level.roster.includes(t) && !this.sim.canSpawn(t)) ?? null;
-  }
-
-  private frontGerm(): Germ | null {
-    let best: Germ | null = null;
-    let bx = Infinity;
-    for (const g of this.sim.germs) {
-      if (g.dead || g.heldBy || g.x > IN_VIEW || GERMS[g.type].speed === 0) continue;
-      if (g.x < bx) {
-        bx = g.x;
-        best = g;
-      }
-    }
-    return best;
   }
 }
 
