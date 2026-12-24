@@ -2,6 +2,11 @@
 import { h } from './dom';
 import type { Advice, Lesson, Spot } from './lessons';
 
+/** "Click" for a mouse, "Tap" for a touch screen. */
+export function pressVerb(): 'Click' | 'Tap' {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
+}
+
 /** An area of the stage to point at. */
 export interface TutRect {
   x: number;
@@ -117,6 +122,7 @@ export class TutorialView {
       'afterbegin',
       `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><path fill-rule="evenodd" fill="rgba(2,5,14,${s.mode === 'do' ? 0.62 : 0.55})" d="M0 0 H ${W} V ${H} H 0 Z ${hole}"/></svg>`,
     );
+    if (s.act === 'signal' && r) this.el.appendChild(h('div', { class: 'tag', style: `left:${r.x + r.w / 2}px;top:${r.y + r.h + 8}px` }, `${l.verb} here`));
     const last = l.i === l.steps.length - 1;
     const bubble = h(
       'div',
@@ -206,7 +212,7 @@ export class Banner {
         this.say,
         buttons.map((b) => (b ? h('button', { class: b.quiet ? 'skip' : 'btn small', onclick: b.click }, b.label) : null)),
       );
-      this.ring = h('div', { class: 'ring live' });
+      this.ring = h('div', { class: 'ring live' }, h('div', { class: 'dot' }), h('div', { class: 'tag' }, `${pressVerb()} here`));
       this.stage.append(this.ring, this.el);
     }
     if (this.html !== html) {
@@ -218,6 +224,8 @@ export class Banner {
     this.el.classList.toggle('top', geo.bannerTop);
     this.stage.classList.toggle('strip-top', geo.bannerTop);
     const r = this.hooks.rect(spot);
+    this.ring!.classList.toggle('click', spot?.k === 'card' || (spot?.k === 'world' && !!spot.click));
+    this.ring!.classList.toggle('place', spot?.k === 'world' && !!spot.click);
     const st = this.ring!.style;
     st.display = r ? '' : 'none';
     if (r) {

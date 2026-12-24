@@ -303,7 +303,13 @@ input[type=range] { width: 300px; accent-color: #6fc7ff; }
 .game-ui.strip-top .toasts { top: 196px; }
 .banner .btn { flex: none; }
 .banner.coach { border-color: var(--gold); box-shadow: 0 0 26px rgba(255, 211, 77, 0.25); }
-.ring.live { position: absolute; border: 3px dashed rgba(255, 211, 77, 0.9); border-radius: 999px; pointer-events: none; }
+.ring.live { position: absolute; border: 2px solid rgba(126, 232, 245, 0.75); border-radius: 999px; pointer-events: none; }
+/* gold means "click here", blue only "look at this" */
+.ring.live.click { border: 3px solid var(--gold); animation: pulse-gold 1.2s ease-in-out infinite; }
+.ring.live .dot, .ring.live .tag { display: none; }
+.ring.live.place .tag { display: block; left: 50%; top: calc(100% + 8px); }
+.tag { position: absolute; transform: translateX(-50%); padding: 3px 12px; border-radius: 999px; background: var(--gold); color: #251a00; font-size: 16px; font-weight: 800; white-space: nowrap; pointer-events: none; }
+.ring.live.place .dot { display: block; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: rgba(255, 211, 77, 0.9); animation: press 1.2s ease-in-out infinite; }
 .card.hinted { border-color: var(--gold); animation: pulse-gold 1.2s ease-in-out infinite; }
 .results .why { font-size: 21px; color: #fff; }
 .easier { display: flex; align-items: center; gap: 16px; text-align: left; padding: 12px 18px; margin-bottom: 18px; border-radius: 14px; border: 1.5px solid rgba(110, 231, 168, 0.6); background: rgba(20, 60, 44, 0.45); font-size: 17px; }
