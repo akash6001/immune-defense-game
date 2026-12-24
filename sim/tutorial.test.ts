@@ -1,6 +1,7 @@
 // Checks for the tutorials and the coach, with pretend players instead of a browser. Run with `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { DT, Sim } from '../src/core/sim';
 import { LEVEL_BY_ID } from '../src/data/levels';
 import type { CellType, GermType } from '../src/core/types';
@@ -298,4 +299,14 @@ test('circles to click hold still, stay ahead of the front germ, and are in line
     }
     assert.ok(checked > 0, `${id}: no hints with a circle`);
   }
+});
+
+test('the tutorial styles don’t share a class name with the menus', () => {
+  // a shared name restyles the menu: the "Click here" label once turned the home screen's tagline yellow
+  const src = (f: string) => readFileSync(new URL(`../src/ui/${f}`, import.meta.url), 'utf8');
+  const classes = (t: string) => new Set([...t.matchAll(/class: [`']([^`']+)[`']/g)].flatMap((m) => m[1].split(/\s+/)).filter((c) => /^[a-z][\w-]*$/.test(c)));
+  const shared = new Set(['btn', 'small', 'ghost', 'spacer']); // general building blocks, meant to be shared
+  const menus = classes(src('screens.ts'));
+  const both = [...classes(src('tutorial.ts'))].filter((c) => menus.has(c) && !shared.has(c));
+  assert.deepEqual(both, []);
 });

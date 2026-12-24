@@ -306,9 +306,9 @@ input[type=range] { width: 300px; accent-color: #6fc7ff; }
 .ring.live { position: absolute; border: 2px solid rgba(126, 232, 245, 0.75); border-radius: 999px; pointer-events: none; }
 /* gold means "click here", blue only "look at this" */
 .ring.live.click { border: 3px solid var(--gold); animation: pulse-gold 1.2s ease-in-out infinite; }
-.ring.live .dot, .ring.live .tag { display: none; }
-.ring.live.place .tag { display: block; left: 50%; top: calc(100% + 8px); }
-.tag { position: absolute; transform: translateX(-50%); padding: 3px 12px; border-radius: 999px; background: var(--gold); color: #251a00; font-size: 16px; font-weight: 800; white-space: nowrap; pointer-events: none; }
+.ring.live .dot, .ring.live .press-here { display: none; }
+.ring.live.place .press-here { display: block; left: 50%; top: calc(100% + 8px); }
+.press-here { position: absolute; transform: translateX(-50%); padding: 3px 12px; border-radius: 999px; background: var(--gold); color: #251a00; font-size: 16px; font-weight: 800; white-space: nowrap; pointer-events: none; }
 .ring.live.place .dot { display: block; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: rgba(255, 211, 77, 0.9); animation: press 1.2s ease-in-out infinite; }
 .card.hinted { border-color: var(--gold); animation: pulse-gold 1.2s ease-in-out infinite; }
 .results .why { font-size: 21px; color: #fff; }
