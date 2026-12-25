@@ -41,9 +41,20 @@ function alive(sim: Sim, type: CellType): Cell[] {
   return sim.cells.filter((c) => c.type === type && !c.dead && !c.resident);
 }
 
-/** Cells of this type that still have fight in them: a decent player sends a fresh one for each that is exhausted. */
+/**
+ * When the average and expert bots send a fresh killer: "early" as soon as one looks tired, "late"
+ * (the normal habit) once it is exhausted, or "never" (they don't notice tiredness at all).
+ */
+export type RelayHabit = 'early' | 'late' | 'never';
+let habit: RelayHabit = 'late';
+export function setRelayHabit(h: RelayHabit = 'late') {
+  habit = h;
+}
+
+/** Cells of this type that still have fight in them, as this player sees it. */
 function fit(sim: Sim, type: CellType): Cell[] {
-  return alive(sim, type).filter((c) => tiredStage(c) < 2);
+  const limit = habit === 'early' ? 1 : habit === 'never' ? 3 : 2;
+  return alive(sim, type).filter((c) => tiredStage(c) < limit);
 }
 
 // ------------------------------------------------------------------ what counters what

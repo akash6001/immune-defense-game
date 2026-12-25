@@ -201,30 +201,36 @@ Cytokine Storm was re-tuned on top so the expert still wins about one game in fo
 
 ## Exhaustion (killer T cells and NK cells)
 
-Killer T cells and NK cells now tire while they kill (see the README). Without retuning, that made 4-5 Rogue Cells unwinnable for the casual and average bots (77% and 100% down to 0% and 6%) and cost the casual bot 8 to 17 points on 2-1, 2-4, 2-5, 4-4 and 4-6. So 2-1, 2-4, 2-5, 2-6, 4-4, 4-5 and 4-6 were retuned on Fever Pitch, and 2-3, 4-4 and 4-5 on Cytokine Storm. The largest change is 4-5, which now sends about half the intensity.
+Killer T cells and NK cells now tire while they kill (see the README). Without retuning, that made 4-5 Rogue Cells unwinnable for the casual and average bots (77% and 100% down to 0% and 6%) and cost the casual bot 8 to 17 points on 2-1, 2-4, 2-5, 4-4 and 4-6. So 2-1, 2-4, 2-5, 2-6, 4-4, 4-5 and 4-6 were retuned on Fever Pitch, and 2-3, 2-6, 4-4 and 4-5 on Cytokine Storm. The largest change is 4-5, which now sends about half the intensity.
 
-Fever Pitch win rates before and after, 200 games per bot on the same seeds:
+Fever Pitch win rates before and after: 400 games per bot on seeds the tuner never saw. Each figure is good to within about 4 points.
 
 | Level | Casual | Average | Expert |
 |---|---|---|---|
-| 2-1 | 93% → 90% | 99% → 98% | 100% → 100% |
-| 2-2 | 92% → 89% | 98% → 95% | 100% → 100% |
-| 2-3 | 99% → 98% | 97% → 96% | 100% → 100% |
-| 2-4 | 88% → 91% | 94% → 99% | 100% → 99% |
-| 2-5 | 85% → 82% | 96% → 96% | 100% → 100% |
-| 2-6 | 86% → 82% | 94% → 93% | 95% → 95% |
-| 4-4 | 87% → 92% | 97% → 97% | 100% → 100% |
-| 4-5 | 77% → 77% | 100% → 100% | 100% → 100% |
-| 4-6 | 87% → 81% | 91% → 95% | 95% → 98% |
-| 5-1 | 100% → 100% | 96% → 96% | 100% → 100% |
-| 5-2 | 83% → 83% | 91% → 90% | 96% → 96% |
-| 5-5 | 97% → 97% | 85% → 85% | 96% → 96% |
-| 5-6 | 100% → 100% | 84% → 84% | 92% → 92% |
+| 2-1 | 94% → 92% | 98% → 97% | 100% → 100% |
+| 2-2 | 95% → 90% | 97% → 95% | 100% → 100% |
+| 2-3 | 98% → 98% | 97% → 96% | 100% → 100% |
+| 2-4 | 89% → 91% | 96% → 98% | 100% → 100% |
+| 2-5 | 83% → 87% | 94% → 96% | 100% → 100% |
+| 2-6 | 84% → 85% | 94% → 94% | 96% → 94% |
+| 4-4 | 86% → 88% | 98% → 98% | 99% → 100% |
+| 4-5 | 82% → 87% | 100% → 100% | 100% → 100% |
+| 4-6 | 82% → 80% | 92% → 93% | 94% → 95% |
+| 5-1 | 99% → 99% | 96% → 95% | 100% → 100% |
+| 5-2 | 85% → 85% | 91% → 92% | 98% → 98% |
+| 5-5 | 98% → 97% | 87% → 87% | 99% → 99% |
+| 5-6 | 99% → 99% | 83% → 83% | 92% → 92% |
 
-- The other 17 levels have no killer T or NK cells, so they play exactly as before.
-- **Booster Shot** still wins 95% or more for both bots on every one of these levels (60 games each).
-- **Cytokine Storm:** the expert wins 31% of 2-3, 28% of 4-4 and 26% of 4-5 after retuning (100 games each).
-- The average and expert bots were taught to send a fresh killer for each one that is exhausted. The casual bot was not.
+- The other 17 levels have no killer T or NK cells. 3,825 games on them came out the same before and after.
+- **Booster Shot:** 97% or more for both bots on every one of these levels (200 games each, before the last small easing of 2-6 and 4-5).
+- **Cytokine Storm:** the expert wins 22% to 42% (200 games each).
+
+**How often it happens** (Fever Pitch, 60 games per bot). On 2-1, 2-2, 2-4, 2-5, 4-4 and 4-6, 24% to 40% of the casual bot's killers end up exhausted, 7% to 24% of the average bot's and 0% to 12% of the expert's. In 4-5 it is 69%, 38% and 16%. In 5-1, 5-2, 5-5 and 5-6 almost none do.
+
+**Does managing it pay?** `sim/relay.ts` plays the same games with bots that never replace tired killers, replace exhausted ones, or replace them as soon as they look tired. On 4-5 on Cytokine Storm the expert wins 1%, 24% and 20% (300 games each). On the eight levels of Worlds 2 and 4 besides 4-5 the three habits are within 2 points of each other (1,600 games each), so there it is pressure more than a decision. A paid "wake up" button was tried and gained about 1 point there, so it was left out.
+
+- **Random players** (`sim/chaos.ts`): 540 games of random presses on every level and difficulty, 4.7 million steps, with no impossible state.
+- The average and expert bots send a fresh killer for each one that is exhausted. The casual bot does not.
 - The tables above for these levels are from before this change.
 
 ## Reproduce these numbers
@@ -236,4 +242,6 @@ Fever Pitch win rates before and after, 200 games per bot on the same seeds:
 | `npx tsx sim/useful.ts --seeds 100 --stress 2.2` | The cell check for the expert (also `--stress 1.5`); add `--bot casual --stress 1 --seeds 200` for the casual rows |
 | `npx tsx sim/idle.ts 1-3 average 20` | How often phagocytes sit idle while a germ is close by |
 | `npm run tune -- --seeds 120` | Re-tunes every level and rewrites `src/data/balance.ts`. Add `--levels 2-1,2-2` to re-tune only some levels; it prints the Worlds 2 to 5 numbers above as it goes |
+| `npx tsx sim/relay.ts --seeds 200` | Win rates when tired killers are replaced never, late or early |
+| `npx tsx sim/chaos.ts --games 6` | Random players on every level, checking for impossible states |
 | `npx tsx sim/inflam.ts 4-2 casual 16` | Peak inflammation and allergic reactions per game in an allergy level |
