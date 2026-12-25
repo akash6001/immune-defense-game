@@ -2,7 +2,7 @@ import { tiredStage, type Antibody, type Cell, type Germ, type Net, type Sim } f
 import type { CellType, OrganId } from '../core/types';
 import { Vessel, WORLD_H, WORLD_W } from '../core/vessel';
 import { CELLS, CELL_TUNING, GERMS, GERM_TUNING, INFLAM } from '../data/content';
-import { drawCell, drawGerm, drawOrgan, rgba } from './art';
+import { drawCell, drawGerm, drawOrgan, drawTiredTag, rgba } from './art';
 import { RendererBase, TAU, cellRange, hash, hoverRange, shortGerm, untangle, wob1 as wobA, wob2 as wobB, type GameRenderer, type ViewState } from './base';
 
 export type { RenderView, ViewState } from './base';
@@ -486,6 +486,16 @@ export class CanvasRenderer extends RendererBase implements GameRenderer {
 
     this.drawParticles(dt);
 
+    for (const g of this.tiredTags(sim)) {
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      if (this.rot) ctx.rotate(Math.PI / 2);
+      ctx.translate(0, g.oy);
+      ctx.scale(this.textK, this.textK);
+      drawTiredTag(ctx, g.stage, g.word);
+      ctx.restore();
+    }
+
     // inflammation: the tissue flushes red and swells as it builds up
     if (sim.inflamOn && sim.inflam > 20) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -656,12 +666,6 @@ export class CanvasRenderer extends RendererBase implements GameRenderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = rgba(GERMS[c.antigen].color, 0.9);
       this.uprightText(ctx, 'anti-' + shortGerm(c.antigen), c.x, c.y, 0, c.r + 22);
-    }
-    if (tiredStage(c) === 2) {
-      ctx.font = '600 11px ui-rounded, "Nunito", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(214,222,238,0.95)';
-      this.uprightText(ctx, 'exhausted', c.x, c.y, 0, c.r + 24);
     }
     if (c.type === 'dendritic' && c.state === 'go' && c.antigen) {
       ctx.font = '600 11px ui-rounded, "Nunito", system-ui, sans-serif';

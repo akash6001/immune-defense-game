@@ -11,7 +11,8 @@ export function rgba(hex: string, a: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-const TIRED_GREY = '#7c879c';
+/** Tired cells fade towards this dark blue but keep a hint of their own colour, so they don't look like the grey tumour cells. */
+const FADED = '#27304c';
 
 /** Blends two #rrggbb colours: k = 0 gives a, k = 1 gives b. */
 function mix(a: string, b: string, k: number): string {
@@ -71,15 +72,54 @@ export interface CellLook {
   resident?: boolean;
   /** Inside a regulatory T cell's glow. */
   calm?: boolean;
-  /** Exhaustion (killer T cells and NK cells): 0 fresh, 1 tired, 2 exhausted. The cell turns grey, moves less and holds fewer granules. */
+  /** Exhaustion (killer T cells and NK cells): 0 fresh, 1 tired, 2 exhausted. The cell fades, moves less and holds fewer granules. */
   tired?: number;
   /** Direction a killer T cell's granules face (towards its target). */
   aim?: number;
 }
 
+/** Height and widths of a tired cell's tag, without and with its word. */
+export const TAG_H = 17;
+export const TAG_W = 26;
+export const TAG_WORD_W = 92;
+
+/**
+ * The tag under a tired cell, centred on (0, 0): a battery on a dark pill. One bar is left when the
+ * cell is tired; it is empty, with the word "exhausted" beside it if there is room, when it is exhausted.
+ */
+export function drawTiredTag(ctx: Ctx, stage: 1 | 2, word: boolean) {
+  const col = stage === 2 ? '#ff9a76' : '#ffd166';
+  const w = word ? TAG_WORD_W : TAG_W;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -TAG_H / 2, w, TAG_H, TAG_H / 2);
+  ctx.fillStyle = 'rgba(4,9,24,0.9)';
+  ctx.fill();
+  ctx.strokeStyle = rgba(col, 0.9);
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  const x = word ? -w / 2 + 7 : -7;
+  ctx.beginPath();
+  ctx.roundRect(x, -4, 12, 8, 2);
+  ctx.strokeStyle = col;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.fillStyle = col;
+  ctx.fillRect(x + 13, -1.8, 1.8, 3.6);
+  if (stage === 1) ctx.fillRect(x + 1.8, -2.2, 3, 4.4);
+  if (word) {
+    ctx.font = '700 11.5px ui-rounded, "Nunito", system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff1ea';
+    ctx.fillText('exhausted', x + 19, 0.8, w - 32);
+  }
+  ctx.restore();
+}
+
 export function drawCell(ctx: Ctx, type: CellType, x: number, y: number, r: number, t: number, ph: number, look: CellLook = {}) {
   const tired = look.tired ?? 0;
-  const col = tired ? mix(CELLS[type].color, TIRED_GREY, tired > 1 ? 0.8 : 0.45) : CELLS[type].color;
+  const col = tired ? mix(CELLS[type].color, FADED, tired > 1 ? 0.42 : 0.24) : CELLS[type].color;
   const alpha = look.alpha ?? 1;
   ctx.save();
   ctx.globalAlpha = alpha;

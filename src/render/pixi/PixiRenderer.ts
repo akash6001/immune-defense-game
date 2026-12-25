@@ -11,7 +11,7 @@ import { tiredStage, type Antibody, type Cell, type Germ, type Net, type Sim } f
 import type { CellType, GermType, OrganId } from '../../core/types';
 import { Vessel, WORLD_W } from '../../core/vessel';
 import { CELLS, CELL_TUNING, GERMS, GERM_TUNING, INFLAM } from '../../data/content';
-import { drawCell, drawGerm, drawOrgan } from '../art';
+import { drawCell, drawGerm, drawOrgan, drawTiredTag } from '../art';
 import { RendererBase, TAU, cellRange, hash, hoverRange, shortGerm, type GameRenderer, type ViewState } from '../base';
 import { ANIM_FRAMES, ArtCache, LabelCache, canvasTexture, ctx2d, discTexture, frameIndex, newCanvas, radialTexture } from './sprites';
 import { VesselView } from './vessel';
@@ -393,6 +393,21 @@ export class PixiRenderer extends RendererBase implements GameRenderer {
 
     this.drawParticles(dt);
 
+    // in the label layer, after every other label, so nothing in the vessel covers them
+    for (const g of this.tiredTags(sim)) {
+      const { tex, half } = this.art.still(`tag|${g.stage}|${g.word ? 1 : 0}|${this.textK}`, (g.word ? 52 : 18) * this.textK, (ctx) => {
+        ctx.scale(this.textK, this.textK);
+        drawTiredTag(ctx, g.stage, g.word);
+      });
+      const p = this.toScreen(g.x, g.y);
+      const s = this.labelPool.take(tex);
+      s.anchor.set(0.5);
+      s.position.set(p.x + this.shakeX, p.y + this.shakeY + g.oy * this.scale);
+      s.scale.set(((half * 2) / tex.width) * this.scale);
+      s.tint = 0xffffff;
+      s.alpha = 1;
+    }
+
     // inflammation: the tissue flushes red as it builds up
     if (sim.inflamOn && sim.inflam > 20) {
       const over = sim.inflam > INFLAM.threshold;
@@ -630,7 +645,6 @@ export class PixiRenderer extends RendererBase implements GameRenderer {
     }
     if (c.level > 1) this.label('★'.repeat(c.level - 1), c.x, c.y, 11, 700, 0xffd34d, 1, 0, -c.r - 8, 'system-ui, sans-serif');
     if (c.type === 'bcell' && c.antigen) this.label('anti-' + shortGerm(c.antigen), c.x, c.y, 11, 600, hex(GERMS[c.antigen].color), 0.9, 0, c.r + 22);
-    if (tiredStage(c) === 2) this.label('exhausted', c.x, c.y, 11, 600, 0xd6deee, 0.95, 0, c.r + 24);
     if (c.type === 'dendritic' && c.state === 'go' && c.antigen) this.label('seeking ' + shortGerm(c.antigen), c.x, c.y, 11, 600, hex(GERMS[c.antigen].color), 0.85, 0, c.r + 24);
     if (c.type === 'dendritic' && c.state === 'migrate') this.label('to lymph node', c.x, c.y, 11, 600, 0xffd65c, 0.85, 0, c.r + 24);
   }

@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { RendererBase, untangle } from '../src/render/base';
 import { ANIM_FRAMES, frameIndex } from '../src/render/pixi/anim';
 import { WORLD_W } from '../src/core/vessel';
+import { Sim } from '../src/core/sim';
+import { LEVEL_BY_ID } from '../src/data/levels';
+import { TAG_H, TAG_WORD_W } from '../src/render/art';
 
 test('animation loops play forwards then backwards, without jumps', () => {
   let prev = frameIndex(0, 0);
@@ -43,6 +46,9 @@ test('untangle reports which input point each output point came from', () => {
 });
 
 class TestRenderer extends RendererBase {
+  tags(sim: Sim) {
+    return this.tiredTags(sim);
+  }
   resize() {
     this.layoutWorld();
   }
@@ -64,6 +70,36 @@ test('screen and world positions convert both ways, flat and turned for portrait
     }
     // turned: germs enter at the top, so the far end of the world (x = WORLD_W) is above the organ end
     assert.ok(r.toScreen(WORLD_W, 450).y < r.toScreen(0, 450).y);
+  } finally {
+    g.window = had;
+  }
+});
+
+test('every tired cell gets a tag, and tags with words never overlap', () => {
+  const g = globalThis as unknown as { window?: unknown };
+  const had = g.window;
+  try {
+    for (const [innerWidth, innerHeight] of [[1440, 810], [844, 390]]) {
+      g.window = { innerWidth, innerHeight, devicePixelRatio: 2 };
+      const r = new TestRenderer();
+      r.resize();
+      const sim = new Sim(LEVEL_BY_ID['2-4'], { difficulty: 'fever', seed: 1, memory: [] });
+      sim.atp = 1e6;
+      for (let i = 0; i < 12; i++) {
+        sim.cooldown.nk = 0;
+        const c = sim.spawn('nk')!;
+        c.x = 700 + (i % 4) * 30;
+        c.y = 450 + Math.floor(i / 4) * 25;
+        c.tired = i === 0 ? 0.1 : i === 1 ? 0.5 : 0.9;
+      }
+      const tags = r.tags(sim);
+      assert.equal(tags.length, 11);
+      assert.equal(tags.filter((t) => t.stage === 1).length, 1);
+      const words = tags.filter((t) => t.word);
+      assert.ok(words.length > 0 && words.every((t) => t.stage === 2));
+      for (const a of words) for (const b of words) if (a !== b)
+        assert.ok(Math.abs(a.x - b.x) >= TAG_WORD_W * r.textK || Math.abs(a.y + a.oy - b.y - b.oy) >= TAG_H * r.textK, 'two words overlap');
+    }
   } finally {
     g.window = had;
   }
