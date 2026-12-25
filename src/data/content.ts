@@ -98,6 +98,28 @@ export function targetTier(c: CellType, g: GermType): number {
   return TARGET_PRIORITY[c]?.[g] ?? 0;
 }
 
+/**
+ * Exhaustion: killer T cells and NK cells tire while they are killing. A break brings them back,
+ * unless they were pushed all the way: after that they only ever recover part of the way.
+ */
+export const EXHAUSTION = {
+  /** Seconds of non-stop killing that take a fresh cell to exhausted. */
+  work: { killerT: 16, nk: 16 } as Partial<Record<CellType, number>>,
+  /** Seconds of rest that take an exhausted cell back to fresh. */
+  rest: 25,
+  /** A helper T cell's glow cuts how fast a killer T cell tires to this fraction. */
+  helped: 0.5,
+  /** Tiredness (0-1) below which a cell still works at full speed. */
+  fresh: 0.3,
+  /** Killing speed of an exhausted cell. */
+  slowest: 0.35,
+  /** A cell that has been exhausted once never recovers below this tiredness. */
+  scar: 0.5,
+  /** Tiredness at which a cell looks tired, and exhausted. */
+  looksTired: 0.45,
+  looksExhausted: 0.85,
+};
+
 /** Inflammation (0-100) added by each kind of event, on levels with the inflammation meter. */
 export const INFLAM = {
   residentMast: 12,
@@ -119,6 +141,9 @@ const T = CELL_TUNING;
 const G = GERM_TUNING;
 
 const s = (n: number) => `${+n.toFixed(1)}s`;
+
+const exhaustionStat = (t: CellType) =>
+  `Starts to slow after about ${Math.round(EXHAUSTION.work[t]! * EXHAUSTION.fresh)}s of non-stop killing; after ${EXHAUSTION.work[t]}s it kills at ${Math.round(EXHAUSTION.slowest * 100)}% speed. Rest brings it back, but only halfway once it has been exhausted`;
 
 export const CELLS: Record<CellType, CellDef> = {
   neutrophil: {
@@ -277,7 +302,7 @@ export const CELLS: Record<CellType, CellDef> = {
       { label: 'Lifetime', value: s(T.helperT.lifetime) },
       { label: 'Damage', value: 'None (support)' },
       { label: 'Range', value: `${T.helperT.range} signal radius` },
-      { label: 'Effect', value: `B cells fire ${Math.round((T.helperT.bBoost - 1) * 100)}% faster and their antibodies hit as if one antigen level higher; neutrophils and macrophages digest ${Math.round((T.helperT.phagoBoost - 1) * 100)}% faster; killer T cells kill ${Math.round((T.helperT.killBoost - 1) * 100)}% faster; eosinophils fire ${Math.round((T.helperT.eoBoost - 1) * 100)}% faster` },
+      { label: 'Effect', value: `B cells fire ${Math.round((T.helperT.bBoost - 1) * 100)}% faster and their antibodies hit as if one antigen level higher; neutrophils and macrophages digest ${Math.round((T.helperT.phagoBoost - 1) * 100)}% faster; killer T cells kill ${Math.round((T.helperT.killBoost - 1) * 100)}% faster and tire half as fast; eosinophils fire ${Math.round((T.helperT.eoBoost - 1) * 100)}% faster` },
       { label: 'Cost', value: `${T.helperT.cost} ATP` },
       { label: 'Recharge', value: s(T.helperT.recharge) },
       { label: 'Upgrades', value: '2 levels' },
@@ -289,8 +314,8 @@ export const CELLS: Record<CellType, CellDef> = {
     color: '#ff6b8e',
     short: 'Checks your own cells for hidden viruses or cancer, and makes the guilty ones self-destruct.',
     body:
-      'Killer T cells (CD8+ cytotoxic T cells) inspect the MHC-I "ID badges" that almost every cell in your body shows on its surface. Each badge holds a fragment of a protein from inside the cell. Once a dendritic cell has shown a killer T cell a virus or tumour antigen, it hunts down every cell showing that fragment and punches perforin and granzymes into it, so the cell self-destructs (apoptosis) before the virus inside can escape.',
-    tip: 'Needs a virus or tumour antigen first, so send a dendritic cell. Then send it near infected cells on the vessel wall: it kills them one after another, before they burst and release more viruses. Helper T cells make it kill faster.',
+      'Killer T cells (CD8+ cytotoxic T cells) inspect the MHC-I "ID badges" that almost every cell in your body shows on its surface. Each badge holds a fragment of a protein from inside the cell. Once a dendritic cell has shown a killer T cell a virus or tumour antigen, it hunts down every cell showing that fragment and punches perforin and granzymes into it, so the cell self-destructs (apoptosis) before the virus inside can escape. In a long infection or a cancer, killer T cells that meet their antigen for weeks without a break become exhausted: they put up "brakes" such as PD-1 and kill poorly. A break early on lets them recover, but later the change sticks. Some cancer medicines work by blocking those brakes.',
+    tip: 'Needs a virus or tumour antigen first, so send a dendritic cell. Then send it near infected cells on the vessel wall: it kills them one after another, before they burst and release more viruses. It tires while it kills and recovers while it rests, so send a second one to share a long fight. Helper T cells make it kill faster and tire half as fast.',
     cost: T.killerT.cost, recharge: T.killerT.recharge, hp: T.killerT.hp, lifetime: T.killerT.lifetime,
     speed: T.killerT.speed, radius: T.killerT.radius, aggro: T.killerT.aggro, range: T.killerT.range,
     upgrades: [
@@ -304,6 +329,7 @@ export const CELLS: Record<CellType, CellDef> = {
       { label: 'Base HP', value: `${T.killerT.hp}` },
       { label: 'Lifetime', value: s(T.killerT.lifetime) },
       { label: 'Damage', value: `${T.killerT.dps + T.killerT.dpsPerAntigen}–${T.killerT.dps + 3 * T.killerT.dpsPerAntigen} per second to the cell it is killing (rises with antigen level)` },
+      { label: 'Exhaustion', value: exhaustionStat('killerT') },
       { label: 'Targets', value: 'Infected cells and tumour cells that show the antigen on their ID badges' },
       { label: 'Range', value: `Touch (hunts within ${T.killerT.aggro})` },
       { label: 'Cost', value: `${T.killerT.cost} ATP` },
@@ -317,8 +343,8 @@ export const CELLS: Record<CellType, CellDef> = {
     color: '#e879f9',
     short: 'A natural killer that destroys any of your cells that has hidden its MHC-I "ID badges".',
     body:
-      'Natural killer (NK) cells belong to the innate immune system: they need no antigen and no training. They check that cells still show their MHC-I badges. Some viruses, such as herpes, and some cancers pull those badges back inside to hide from killer T cells. To an NK cell, a cell with missing badges is a cell with something to hide, so it kills it.',
-    tip: 'No antigen needed. Send it near cells that have lost their badges: hidden infected cells and stealth tumour cells. It leaves cells that still show their badges alone, so it cannot replace killer T cells.',
+      'Natural killer (NK) cells belong to the innate immune system: they need no antigen and no training. They check that cells still show their MHC-I badges. Some viruses, such as herpes, and some cancers pull those badges back inside to hide from killer T cells. To an NK cell, a cell with missing badges is a cell with something to hide, so it kills it. NK cells facing a tumour or a long infection can become exhausted too, and kill less well.',
+    tip: 'No antigen needed. Send it near cells that have lost their badges: hidden infected cells and stealth tumour cells. It leaves cells that still show their badges alone, so it cannot replace killer T cells. It tires while it kills and recovers while it rests.',
     cost: T.nk.cost, recharge: T.nk.recharge, hp: T.nk.hp, lifetime: T.nk.lifetime,
     speed: T.nk.speed, radius: T.nk.radius, aggro: T.nk.aggro, range: T.nk.range,
     upgrades: [
@@ -331,6 +357,7 @@ export const CELLS: Record<CellType, CellDef> = {
       { label: 'Base HP', value: `${T.nk.hp}` },
       { label: 'Lifetime', value: s(T.nk.lifetime) },
       { label: 'Damage', value: `${T.nk.dps} per second to the cell it is killing` },
+      { label: 'Exhaustion', value: exhaustionStat('nk') },
       { label: 'Targets', value: 'Your own cells that have hidden their ID badges' },
       { label: 'Range', value: `Touch (hunts within ${T.nk.aggro})` },
       { label: 'Cost', value: `${T.nk.cost} ATP` },

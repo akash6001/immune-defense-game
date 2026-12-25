@@ -1,14 +1,17 @@
 import { Sim } from '../src/core/sim';
 import type { DifficultyId, GermType, LevelDef } from '../src/core/types';
 import { LEVEL_BY_ID, applyIntensity } from '../src/data/levels';
-import { DIFFICULTIES } from '../src/data/content';
+import { DIFFICULTIES, EXHAUSTION } from '../src/data/content';
+
+// The same for the exhaustion numbers: EX='{"slowest":0.2}'
+if (process.env.EX) Object.assign(EXHAUSTION, JSON.parse(process.env.EX));
 
 // Lets experiments try other difficulty settings: DIFF_OVERRIDE='{"storm":{"hp":1.2}}'
 if (process.env.DIFF_OVERRIDE) {
   const o = JSON.parse(process.env.DIFF_OVERRIDE) as Record<string, object>;
   for (const [k, v] of Object.entries(o)) Object.assign((DIFFICULTIES as Record<string, object>)[k], v);
 }
-import { makeBot, type BotKind } from './bots';
+import { makeBot, setRelayHabit, type BotKind, type RelayHabit } from './bots';
 
 export interface RunResult {
   won: boolean;
@@ -20,6 +23,7 @@ export interface RunResult {
   netosis: number;
   cellsSent: number;
   waveReached: number;
+  exhausted: number;
 }
 
 export interface RunConfig {
@@ -34,6 +38,8 @@ export interface RunConfig {
   without?: string;
   /** Override the extra per-difficulty intensity (used by the tuner). */
   diffScale?: number;
+  /** When the bot replaces tired killers (default: once they are exhausted). */
+  relay?: RelayHabit;
 }
 
 export function runOne(cfg: RunConfig): RunResult {
@@ -46,6 +52,7 @@ export function runOne(cfg: RunConfig): RunResult {
   };
   const sim = new Sim(level, { difficulty: cfg.difficulty, seed: cfg.seed, memory: cfg.memory });
   sim.recordEvents = false;
+  setRelayHabit(cfg.relay);
   const bot = makeBot(cfg.bot, cfg.seed);
   const every = Math.max(1, Math.round(bot.every * 60));
   let tick = 0;
@@ -64,5 +71,6 @@ export function runOne(cfg: RunConfig): RunResult {
     netosis: sim.stats.netosis,
     cellsSent: sim.stats.cellsSent,
     waveReached: sim.waveIdx + 1,
+    exhausted: sim.stats.exhausted,
   };
 }

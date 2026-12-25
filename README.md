@@ -112,9 +112,9 @@ Here the danger is often the immune system itself. These levels have an **inflam
 | Mast cell | 65 | 20 s | Releases three bursts of histamine that slow every germ nearby. Its first burst calls in two free neutrophils. |
 | Dendritic cell | 60 | 14 s | Grabs an antigen from a germ, carries it to the lymph node and raises that germ's antigen level. Only offered while an antigen can still be raised. |
 | B cell | 110 | 18 s | Pick the target germ from the dropdown. Fires antibodies in arcs that damage, mark germs for phagocytes (opsonisation) and neutralise toxins. Needs that germ's antigen first. |
-| Helper T cell | 50 | 16 s | Moves to where B cells and phagocytes are working. B cells near it fire twice as fast and gain an antigen level; phagocytes digest faster, and killer T cells and eosinophils work faster. |
-| Killer T cell | 110 | 15 s | Needs a virus or tumour antigen from a dendritic cell first. Checks the ID badges (MHC-I) of infected cells and tumour cells and makes the guilty ones self-destruct, one after another. |
-| NK cell | 85 | 12 s | No antigen needed. Kills your own cells that have hidden their ID badges: hidden infected cells and stealth tumour cells. Leaves cells that still show their badges alone. |
+| Helper T cell | 50 | 16 s | Moves to where B cells and phagocytes are working. B cells near it fire twice as fast and gain an antigen level; phagocytes digest faster, killer T cells and eosinophils work faster, and killer T cells tire half as fast. |
+| Killer T cell | 110 | 15 s | Needs a virus or tumour antigen from a dendritic cell first. Checks the ID badges (MHC-I) of infected cells and tumour cells and makes the guilty ones self-destruct, one after another. Tires while it kills. |
+| NK cell | 85 | 12 s | No antigen needed. Kills your own cells that have hidden their ID badges: hidden infected cells and stealth tumour cells. Leaves cells that still show their badges alone. Tires while it kills. |
 | Eosinophil | 80 | 12 s | Clings to worms and fires six granule bursts that badly hurt them (more if antibodies coat them) and lightly hurt germs close by. Adds a little inflammation. |
 | Regulatory T cell | 70 | 15 s | Attacks nothing. Mast cells inside its glow stay calm, reactions inside it cause far less inflammation, every one cools the meter, and it slows rogue T cells and makes them self-destruct. |
 
@@ -149,6 +149,16 @@ A regulatory T cell holds one spot. Sent to a chemokine signal, it settles a fix
 | Tumour cell, stealth tumour cell | Slow and tough, and divides twice. Killer T cells kill tumour cells once a dendritic cell has presented the antigen; only NK cells can kill the stealth ones. |
 
 Germ speed is drawn from a normal distribution, so every swarm spreads out a little differently.
+
+### Exhaustion
+
+Killer T cells and NK cells tire while they are killing.
+
+- **Tiring:** a cell works at full speed for about 5 seconds of non-stop killing, then slows down. After 16 seconds it is exhausted and kills at about a third of its speed. It turns grey and loses its granules, and tapping it shows its energy.
+- **Resting:** any time it isn't killing, it recovers, from exhausted to fresh in 25 seconds. A cell that has been exhausted once only gets half its energy back.
+- **Sharing the work:** send a second cell before the first wears out. Killer T cells near a helper T cell tire half as fast.
+
+This follows real T cell exhaustion. Killer T cells that meet their antigen for weeks without a break, in a long infection or a tumour, put up "brakes" such as PD-1 and lose their killing power. Taking the antigen away early lets them recover, but later the change sticks, and it is worse without helper T cells ([review](https://pmc.ncbi.nlm.nih.gov/articles/PMC4889009)). NK cells lose killing power in tumours and long infections too ([review](https://www.frontiersin.org/articles/10.3389/fimmu.2017.00760)). The game squeezes weeks into seconds. Other cells don't tire, but every cell you send still has a limited lifetime.
 
 ### Inflammation
 

@@ -1,4 +1,4 @@
-import { CELLS, CELL_TUNING as CT, DIFFICULTIES, GERMS, GERM_ORDER, GERM_TUNING as GT, INFLAM, LATCH, antigenOfType, eats, targetTier } from '../data/content';
+import { CELLS, CELL_TUNING as CT, DIFFICULTIES, EXHAUSTION as EX, GERMS, GERM_ORDER, GERM_TUNING as GT, INFLAM, LATCH, antigenOfType, eats, targetTier } from '../data/content';
 import { clamp, splitIntensity } from './math';
 import { Rng } from './rng';
 import type { CellType, DifficultyDef, DifficultyId, GermType, LevelDef } from './types';
@@ -132,6 +132,10 @@ export interface Cell {
   /** Helper T boosts for killer T cells and eosinophils. */
   buffKill: number;
   buffEo: number;
+  /** Exhaustion: 0 (fresh) to 1 (exhausted). Only killer T cells and NK cells tire. */
+  tired: number;
+  /** It has been fully exhausted once, so rest only brings it part of the way back. */
+  scarred: boolean;
   /** Timer for the hurt flash while a worm fights back. */
   biteFx: number;
   /** A regulatory T cell sent without a signal, which chooses (and may later change) its own spot. */
@@ -195,6 +199,7 @@ export type SimEvent =
   | { k: 'hivInfect'; x: number; y: number }
   | { k: 'suppress'; x: number; y: number }
   | { k: 'allergy'; x: number; y: number; r: number }
+  | { k: 'exhausted'; type: CellType; x: number; y: number }
   | { k: 'inflamHigh' }
   | { k: 'win' }
   | { k: 'lose' };
@@ -223,6 +228,11 @@ interface QueuedSpawn {
 const tmp = { x: 0, y: 0 };
 const way = { x: 0, y: 0 };
 const aim = { x: 0, y: 0 };
+
+/** How a cell's exhaustion shows: 0 fresh, 1 tired, 2 exhausted. */
+export function tiredStage(c: Cell): 0 | 1 | 2 {
+  return c.tired >= EX.looksExhausted ? 2 : c.tired >= EX.looksTired ? 1 : 0;
+}
 
 export class Sim {
   level: LevelDef;
@@ -264,7 +274,7 @@ export class Sim {
   state: 'playing' | 'won' | 'lost' = 'playing';
   events: SimEvent[] = [];
   recordEvents = true;
-  stats = { kills: 0, leaks: 0, cellsSent: 0, atpSpent: 0, netosis: 0, antibodies: 0, divisions: 0, spawnedGerms: 0, infections: 0 };
+  stats = { kills: 0, leaks: 0, cellsSent: 0, atpSpent: 0, netosis: 0, antibodies: 0, divisions: 0, spawnedGerms: 0, infections: 0, exhausted: 0 };
   private nextId = 1;
   private buffT = 0;
   private targetCount = new Map<number, number>();
@@ -486,6 +496,8 @@ export class Sim {
       calm: false,
       buffKill: 1,
       buffEo: 1,
+      tired: 0,
+      scarred: false,
       biteFx: 0,
       autoPost: false,
     };
@@ -1232,6 +1244,29 @@ export class Sim {
     }
   }
 
+  /** How fast a cell kills for how tired it is: 1 while fresh, falling to a third when exhausted. */
+  stamina(c: Cell): number {
+    return 1 - (1 - EX.slowest) * clamp((c.tired - EX.fresh) / (1 - EX.fresh), 0, 1);
+  }
+
+  /** Killing without a break tires a cell; anything else is a rest. */
+  private tire(c: Cell, working: boolean, dt: number) {
+    const work = EX.work[c.type];
+    if (!work) return;
+    if (!working) {
+      const floor = c.scarred ? EX.scar : 0;
+      if (c.tired > floor) c.tired = Math.max(floor, c.tired - dt / EX.rest);
+      return;
+    }
+    // T cell help keeps killer T cells going for longer
+    c.tired = Math.min(1, c.tired + (dt / work) * (c.type === 'killerT' && c.buffKill > 1 ? EX.helped : 1));
+    if (c.tired >= 1 && !c.scarred) {
+      c.scarred = true;
+      this.stats.exhausted++;
+      this.emit({ k: 'exhausted', type: c.type, x: c.x, y: c.y });
+    }
+  }
+
   // Steering: seek at full speed when chasing, ease in ("arrive") when heading for a point.
   // "approach" also eases in, but for a point other than the cell's post (no idle drift).
   private moveTo(c: Cell, tx: number, ty: number, dt: number, arrive: boolean, speedMul = 1, approach = false) {
@@ -1727,6 +1762,7 @@ export class Sim {
     }
     c.target = tg ? tg.id : 0;
     if (!tg) {
+      this.tire(c, false, dt);
       this.waitAtPost(c, dt, search, (g) => this.canAffect(c, g));
       return;
     }
@@ -1743,6 +1779,8 @@ export class Sim {
       if (c.type === 'killerT') dps = (CT.killerT.dps + CT.killerT.dpsPerAntigen * Math.max(1, this.killerSees(tg))) * c.buffKill;
       else dps = CT.nk.dps;
       if (c.level >= 2) dps *= 1.6;
+      dps *= this.stamina(c);
+      this.tire(c, true, dt);
       c.biteT -= dt;
       const flash = c.biteT <= 0;
       if (flash) c.biteT = 0.5;
@@ -1754,6 +1792,7 @@ export class Sim {
       }
       return;
     }
+    this.tire(c, false, dt);
     if (d < 45 || GERMS[tg.type].stationary) this.moveTo(c, tg.x, tg.y, dt, false, speed / def.speed);
     else {
       this.lead(c, tg, speed, aim);
