@@ -154,7 +154,7 @@ Germ speed is drawn from a normal distribution, so every swarm spreads out a lit
 
 Killer T cells and NK cells tire while they are killing.
 
-- **Tiring:** a cell works at full speed for about 5 seconds of non-stop killing, then slows down. After 16 seconds it is exhausted and kills at about a third of its speed. It turns grey and loses its granules, and tapping it shows its energy.
+- **Tiring:** a cell works at full speed for about 5 seconds of non-stop killing, then slows down. After 16 seconds it is exhausted and kills at about a third of its speed. It fades and loses its granules, and a small battery under it shows one bar when it is tired and none, with the word "exhausted", when it is exhausted. Tapping it shows its energy.
 - **Resting:** any time it isn't killing, it recovers, from exhausted to fresh in 25 seconds. A cell that has been exhausted once only gets half its energy back.
 - **Sharing the work:** send a second cell before the first wears out. Killer T cells near a helper T cell tire half as fast.
 

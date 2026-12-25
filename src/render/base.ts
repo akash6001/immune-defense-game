@@ -1,10 +1,11 @@
 // What both renderers share: where the world sits on screen, the effects that game events
 // set off, the drifting red blood cells and the menu backdrop's cells. The drawing itself is
 // in renderer.ts (2D canvas) and pixi/PixiRenderer.ts (WebGL).
-import type { Cell, Sim, SimEvent } from '../core/sim';
+import { tiredStage, type Cell, type Sim, type SimEvent } from '../core/sim';
 import type { CellType, GermType, OrganId } from '../core/types';
 import { Vessel, WORLD_H, WORLD_W } from '../core/vessel';
 import { CELLS, GERMS } from '../data/content';
+import { TAG_H, TAG_W, TAG_WORD_W } from './art';
 
 export const TAU = Math.PI * 2;
 
@@ -296,6 +297,32 @@ export abstract class RendererBase {
       r.x = tmp.x;
       r.y = tmp.y;
     }
+  }
+
+  /**
+   * The tags under tired killer T cells and NK cells, drawn above everything else so a crowd can't
+   * hide them. Offsets are screen-aligned world units. Where two tags with words would overlap,
+   * the later one shows only its battery, above the cell if a word is in the way below.
+   */
+  protected tiredTags(sim: Sim): { x: number; y: number; oy: number; stage: 1 | 2; word: boolean }[] {
+    const k = this.textK;
+    const out: { x: number; y: number; oy: number; stage: 1 | 2; word: boolean }[] = [];
+    const words: { x: number; y: number }[] = [];
+    for (const c of sim.cells) {
+      const stage = c.dead ? 0 : tiredStage(c);
+      if (!stage) continue;
+      let oy = c.r + 12 + (TAG_H / 2) * k;
+      // where the tag lands on screen, in world units
+      const p = this.toScreen(c.x, c.y);
+      const sx = p.x / this.scale;
+      const sy = p.y / this.scale + oy;
+      const word = stage === 2 && !words.some((q) => Math.abs(q.x - sx) < TAG_WORD_W * k && Math.abs(q.y - sy) < TAG_H * k);
+      if (word) words.push({ x: sx, y: sy });
+      else if (words.some((q) => Math.abs(q.x - sx) < ((TAG_WORD_W + TAG_W) / 2) * k && Math.abs(q.y - sy) < TAG_H * k)) oy = -oy;
+      out.push({ x: c.x, y: c.y, oy, stage, word });
+    }
+    // the ones with words go on top
+    return out.sort((a, b) => +a.word - +b.word);
   }
 
   // ------------------------------------------------------------ effects

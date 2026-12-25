@@ -478,7 +478,7 @@ export class Game {
         break;
       case 'exhausted':
         audio.play('calm');
-        this.tip('exhausted', `${e.type === 'nk' ? 'An NK cell' : 'A killer T cell'} is exhausted! After killing for so long without a break it turns grey and works slowly. Send a fresh one to share the work.`);
+        this.tip('exhausted', `${e.type === 'nk' ? 'An NK cell' : 'A killer T cell'} is exhausted! After killing for so long without a break it fades, its battery is empty and it works slowly. Send a fresh one to share the work.`);
         break;
       case 'inflamHigh':
         audio.play('alarm');
