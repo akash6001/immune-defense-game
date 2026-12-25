@@ -549,7 +549,7 @@ const LESSONS: Record<string, () => Step[]> = {
     read('Macrophages can still eat viruses that are <b>loose</b> in the blood. Catch them before they get into a cell.', onCard('macrophage'), (l) => l.sentCount('killerT') > 0, {
       side: 'below',
     }),
-    read('This killer T cell is fading and its battery is low: it’s <b>tired</b>. Killing without a break wears it out, and it slows down. Rest helps, so send a second one to share the work.', onTired, (l) => !!onTired(l), {
+    read('See the low battery? This killer T cell is <b>tired</b>. Killing without a break wears it out and slows it down. Rest helps, so send a second one to share the work.', onTired, (l) => !!onTired(l), {
       side: 'above',
     }),
   ],
