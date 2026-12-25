@@ -11,6 +11,16 @@ export function rgba(hex: string, a: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
+const TIRED_GREY = '#7c879c';
+
+/** Blends two #rrggbb colours: k = 0 gives a, k = 1 gives b. */
+function mix(a: string, b: string, k: number): string {
+  const p = parseInt(a.slice(1), 16);
+  const q = parseInt(b.slice(1), 16);
+  const ch = (s: number) => Math.round(((p >> s) & 255) * (1 - k) + ((q >> s) & 255) * k);
+  return '#' + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+}
+
 /** Smooth closed wobbly outline. */
 function blob(ctx: Ctx, x: number, y: number, r: number, t: number, ph: number, amp: number, lobes = 3, n = 22) {
   const pts: [number, number][] = [];
@@ -61,12 +71,15 @@ export interface CellLook {
   resident?: boolean;
   /** Inside a regulatory T cell's glow. */
   calm?: boolean;
+  /** Exhaustion (killer T cells and NK cells): 0 fresh, 1 tired, 2 exhausted. The cell turns grey, moves less and holds fewer granules. */
+  tired?: number;
   /** Direction a killer T cell's granules face (towards its target). */
   aim?: number;
 }
 
 export function drawCell(ctx: Ctx, type: CellType, x: number, y: number, r: number, t: number, ph: number, look: CellLook = {}) {
-  const col = CELLS[type].color;
+  const tired = look.tired ?? 0;
+  const col = tired ? mix(CELLS[type].color, TIRED_GREY, tired > 1 ? 0.8 : 0.45) : CELLS[type].color;
   const alpha = look.alpha ?? 1;
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -289,8 +302,9 @@ export function drawCell(ctx: Ctx, type: CellType, x: number, y: number, r: numb
       ctx.lineWidth = 1.2;
       ctx.stroke();
       ctx.beginPath();
-      for (let i = 0; i < 5; i++) {
-        const a = ga + (i - 2) * 0.32;
+      const gn = 5 - 2 * tired;
+      for (let i = 0; i < gn; i++) {
+        const a = ga + (i - (gn - 1) / 2) * 0.32;
         const d = r * (0.66 + 0.04 * Math.sin(t * 4 + i));
         dot(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d, r * 0.11);
       }
@@ -301,7 +315,7 @@ export function drawCell(ctx: Ctx, type: CellType, x: number, y: number, r: numb
       const nv = 12;
       for (let i = 0; i < nv; i++) {
         const a = (i * TAU) / nv + ph;
-        const l = r * (1.16 + 0.06 * Math.sin(t * 3 + i * 1.7));
+        const l = r * (1.16 - 0.04 * tired + (0.06 - 0.02 * tired) * Math.sin(t * 3 + i * 1.7));
         ctx.moveTo(x + Math.cos(a) * r * 1.02, y + Math.sin(a) * r * 1.02);
         ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
       }
@@ -326,7 +340,7 @@ export function drawCell(ctx: Ctx, type: CellType, x: number, y: number, r: numb
       ctx.stroke();
       // lots of granules
       ctx.beginPath();
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < 9 - 3 * tired; i++) {
         const a = ph * 2 + i * 2.4;
         const d = r * (0.45 + 0.22 * ((i * 0.37) % 1)) + Math.sin(t * 2.4 + i) * r * 0.03;
         dot(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d, r * 0.08);
@@ -337,7 +351,7 @@ export function drawCell(ctx: Ctx, type: CellType, x: number, y: number, r: numb
       ctx.beginPath();
       for (let i = 0; i < 7; i++) {
         const a = ph + (i * TAU) / 7 + Math.sin(t * 0.9 + i) * 0.1;
-        const l = r * (1.28 + 0.05 * Math.sin(t * 2.6 + i * 2));
+        const l = r * (1.28 - 0.06 * tired + (0.05 - 0.02 * tired) * Math.sin(t * 2.6 + i * 2));
         ctx.moveTo(x + Math.cos(a) * r * 1.02, y + Math.sin(a) * r * 1.02);
         ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
         dot(ctx, x + Math.cos(a) * (l + r * 0.08), y + Math.sin(a) * (l + r * 0.08), r * 0.08);

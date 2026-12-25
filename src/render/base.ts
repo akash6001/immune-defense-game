@@ -308,6 +308,9 @@ export abstract class RendererBase {
         this.ring(e.x, e.y, e.r * 0.8, e.r * 2.6, col, 0.45, 2);
         break;
       }
+      case 'exhausted':
+        this.ring(e.x, e.y, 8, 34, '#aeb8cc', 0.8, 1.5);
+        break;
       case 'leave':
         this.ring(e.x, e.y, 6, 40, CELLS[e.type].color, 0.7, 1.5);
         break;

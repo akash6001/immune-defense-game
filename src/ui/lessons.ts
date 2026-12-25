@@ -3,7 +3,7 @@
 //
 // Each step waits for its moment (a germ of the right kind on screen, enough ATP), so an idea is
 // explained while the player is looking at it, and most steps end with the player doing the thing.
-import { INFECTS, type Cell, type Germ, type Sim, type SpawnBlock } from '../core/sim';
+import { INFECTS, tiredStage, type Cell, type Germ, type Sim, type SpawnBlock } from '../core/sim';
 import type { CellType, GermType } from '../core/types';
 import { CELLS, GERMS } from '../data/content';
 
@@ -324,6 +324,12 @@ const besideCell = (type: CellType) => (l: Lesson): Spot => {
   return { k: 'world', x: p.x, y: p.y, r: 50 };
 };
 
+/** A killer T cell or NK cell that has started to look tired. */
+const onTired = (l: Lesson): Spot => {
+  const c = l.sim.cells.find((x) => !x.dead && tiredStage(x) > 0);
+  return c ? { k: 'world', x: c.x, y: c.y, r: c.r + 24 } : null;
+};
+
 const resident = (l: Lesson): Spot => {
   const c = l.sim.cells.find((x) => x.resident);
   return c ? { k: 'world', x: c.x, y: c.y, r: 56 } : null;
@@ -542,6 +548,16 @@ const LESSONS: Record<string, () => Step[]> = {
     ),
     read('Macrophages can still eat viruses that are <b>loose</b> in the blood. Catch them before they get into a cell.', onCard('macrophage'), (l) => l.sentCount('killerT') > 0, {
       side: 'below',
+    }),
+    read('This killer T cell is going grey: it’s <b>tired</b>. Killing without a break wears it out, and it slows down. Rest helps, so send a second one to share the work.', onTired, (l) => !!onTired(l), {
+      side: 'above',
+    }),
+  ],
+
+  '2-2': () => [
+    read('This will be a longer fight, and killer T cells get <b>tired</b>. A <b>helper T cell</b> beside them makes them work faster and tire half as fast. It needs a sample first too.', onCard('helperT'), sees(...INFECTED), {
+      side: 'below',
+      skipIf: (l) => l.sentCount('helperT') > 0,
     }),
   ],
 
@@ -816,5 +832,6 @@ export function lossReason(sim: Sim, sent: Partial<Record<CellType, number>>, sp
       ? 'You got a sample but never sent a B cell. Its antibodies are what stop the tougher germs here.'
       : 'Some of these germs can’t be beaten without antibodies. Send a dendritic cell to one first, then a B cell.';
   if (lv.germs.includes('infected') && lv.roster.includes('killerT') && !sent.killerT) return 'Infected cells kept making new viruses. Send a dendritic cell for a sample, then killer T cells to destroy them.';
+  if (sim.stats.exhausted >= 3) return `${sim.stats.exhausted} of your killers wore out and slowed down. Send two together so they share the work${lv.roster.includes('killerT') && lv.roster.includes('helperT') ? ', and keep a helper T cell near killer T cells: they tire half as fast' : ''}.`;
   return null;
 }

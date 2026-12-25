@@ -1,6 +1,6 @@
 // Scripted players used by the balance simulations.
 import { CELLS, CELL_TUNING, GERMS } from '../src/data/content';
-import type { Cell, Germ, Sim } from '../src/core/sim';
+import { tiredStage, type Cell, type Germ, type Sim } from '../src/core/sim';
 import { Rng } from '../src/core/rng';
 import type { CellType, GermType } from '../src/core/types';
 
@@ -39,6 +39,11 @@ function meetingPoint(sim: Sim, g: Germ, cellSpeed: number) {
 
 function alive(sim: Sim, type: CellType): Cell[] {
   return sim.cells.filter((c) => c.type === type && !c.dead && !c.resident);
+}
+
+/** Cells of this type that still have fight in them: a decent player sends a fresh one for each that is exhausted. */
+function fit(sim: Sim, type: CellType): Cell[] {
+  return alive(sim, type).filter((c) => tiredStage(c) < 2);
 }
 
 // ------------------------------------------------------------------ what counters what
@@ -313,11 +318,11 @@ export function makeBot(kind: BotKind, seed: number): Bot {
               if (sim.antigens.includes(t) && sim.antigen[t] >= 1 && free.some((g) => sim.agOf(g) === t) && !alive(sim, 'bcell').some((b) => b.antigen === t)) want.add('bcell');
           if (roster.includes('killerT') && sim.killerReady()) {
             const kt = killerTargets(sim, free);
-            if (kt.length && alive(sim, 'killerT').length < Math.min(4, Math.ceil(kt.length / 3))) want.add('killerT');
+            if (kt.length && fit(sim, 'killerT').length < Math.min(4, Math.ceil(kt.length / 3))) want.add('killerT');
           }
           if (roster.includes('nk')) {
             const nk = nkTargets(free);
-            if (nk.length && alive(sim, 'nk').length < Math.min(3, Math.ceil(nk.length / 3))) want.add('nk');
+            if (nk.length && fit(sim, 'nk').length < Math.min(3, Math.ceil(nk.length / 3))) want.add('nk');
           }
           if (roster.includes('eosinophil')) {
             const worms = free.filter(isWorm);
@@ -356,13 +361,13 @@ export function makeBot(kind: BotKind, seed: number): Bot {
         };
         if (newLevel && rng.chance(0.65)) {
           const kt = roster.includes('killerT') && sim.killerReady() ? killerTargets(sim, free) : [];
-          if (kt.length && alive(sim, 'killerT').length < Math.min(4, Math.ceil(kt.length / 3))) {
+          if (kt.length && fit(sim, 'killerT').length < Math.min(4, Math.ceil(kt.length / 3))) {
             const g = densest(sim, kt);
             const m = aimAt(sim, g, CELLS.killerT.speed);
             if (sendOrSave('killerT', m.x + rng.range(-50, 50), m.y + rng.range(-50, 50))) return;
           }
           const nk = roster.includes('nk') ? nkTargets(free) : [];
-          if (nk.length && alive(sim, 'nk').length < Math.min(3, Math.ceil(nk.length / 3))) {
+          if (nk.length && fit(sim, 'nk').length < Math.min(3, Math.ceil(nk.length / 3))) {
             const g = densest(sim, nk);
             const m = aimAt(sim, g, CELLS.nk.speed);
             if (sendOrSave('nk', m.x + rng.range(-50, 50), m.y + rng.range(-50, 50))) return;
@@ -491,7 +496,7 @@ export function makeBot(kind: BotKind, seed: number): Bot {
       // 1b. the specialists: killer T and NK cells, eosinophils, regulatory T cells
       if (newLevel) {
         const special = (type: CellType, targets: Germ[], want: number, save = true): boolean => {
-          if (!targets.length || alive(sim, type).length >= want) return false;
+          if (!targets.length || fit(sim, type).length >= want) return false;
           if (sim.canSpawn(type) === null && spendableNow(CELLS[type].cost)) {
             const m = type === 'eosinophil' ? meetingPoint(sim, targets[0], CELLS[type].speed) : aimAt(sim, densest(sim, targets), CELLS[type].speed);
             if (trySpawn(sim, type, m.x, m.y)) return true;

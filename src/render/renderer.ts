@@ -1,4 +1,4 @@
-import type { Antibody, Cell, Germ, Net, Sim } from '../core/sim';
+import { tiredStage, type Antibody, type Cell, type Germ, type Net, type Sim } from '../core/sim';
 import type { CellType, OrganId } from '../core/types';
 import { Vessel, WORLD_H, WORLD_W } from '../core/vessel';
 import { CELLS, CELL_TUNING, GERMS, GERM_TUNING, INFLAM } from '../data/content';
@@ -623,6 +623,7 @@ export class CanvasRenderer extends RendererBase implements GameRenderer {
       alpha: fade * (c.type === 'dendritic' && c.state === 'migrate' ? 0.75 : 1),
       resident: c.resident,
       calm: c.calm,
+      tired: tiredStage(c),
       aim,
     });
     // life ring (cells that live here don't wear out)
@@ -655,6 +656,12 @@ export class CanvasRenderer extends RendererBase implements GameRenderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = rgba(GERMS[c.antigen].color, 0.9);
       this.uprightText(ctx, 'anti-' + shortGerm(c.antigen), c.x, c.y, 0, c.r + 22);
+    }
+    if (tiredStage(c) === 2) {
+      ctx.font = '600 11px ui-rounded, "Nunito", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(214,222,238,0.95)';
+      this.uprightText(ctx, 'exhausted', c.x, c.y, 0, c.r + 24);
     }
     if (c.type === 'dendritic' && c.state === 'go' && c.antigen) {
       ctx.font = '600 11px ui-rounded, "Nunito", system-ui, sans-serif';

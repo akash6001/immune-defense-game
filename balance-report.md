@@ -199,6 +199,34 @@ Cytokine Storm was re-tuned on top so the expert still wins about one game in fo
 - **The finale had too many viruses.** Its pre-infected wall cells kept an outbreak going however far the waves were scaled down, so even the expert lost a quarter of its games at the easiest setting. 5-6 now has about 40% fewer viruses and two pre-infected cells instead of ten. At the same setting the expert went from 76% to 96%, the average bot from 49% to 79% and the casual bot from 81% to 97%.
 - **A better average bot.** It used to spend its ATP on helper T cells and macrophages and rarely had enough left for a killer T cell. It now saves up for the specialist the level needs, unless a germ is about to reach the organ, and sends a helper T cell only beside the cells it boosts.
 
+## Exhaustion (killer T cells and NK cells)
+
+Killer T cells and NK cells now tire while they kill (see the README). Without retuning, that made 4-5 Rogue Cells unwinnable for the casual and average bots (77% and 100% down to 0% and 6%) and cost the casual bot 8 to 17 points on 2-1, 2-4, 2-5, 4-4 and 4-6. So 2-1, 2-4, 2-5, 2-6, 4-4, 4-5 and 4-6 were retuned on Fever Pitch, and 2-3, 4-4 and 4-5 on Cytokine Storm. The largest change is 4-5, which now sends about half the intensity.
+
+Fever Pitch win rates before and after, 200 games per bot on the same seeds:
+
+| Level | Casual | Average | Expert |
+|---|---|---|---|
+| 2-1 | 93% → 90% | 99% → 98% | 100% → 100% |
+| 2-2 | 92% → 89% | 98% → 95% | 100% → 100% |
+| 2-3 | 99% → 98% | 97% → 96% | 100% → 100% |
+| 2-4 | 88% → 91% | 94% → 99% | 100% → 99% |
+| 2-5 | 85% → 82% | 96% → 96% | 100% → 100% |
+| 2-6 | 86% → 82% | 94% → 93% | 95% → 95% |
+| 4-4 | 87% → 92% | 97% → 97% | 100% → 100% |
+| 4-5 | 77% → 77% | 100% → 100% | 100% → 100% |
+| 4-6 | 87% → 81% | 91% → 95% | 95% → 98% |
+| 5-1 | 100% → 100% | 96% → 96% | 100% → 100% |
+| 5-2 | 83% → 83% | 91% → 90% | 96% → 96% |
+| 5-5 | 97% → 97% | 85% → 85% | 96% → 96% |
+| 5-6 | 100% → 100% | 84% → 84% | 92% → 92% |
+
+- The other 17 levels have no killer T or NK cells, so they play exactly as before.
+- **Booster Shot** still wins 95% or more for both bots on every one of these levels (60 games each).
+- **Cytokine Storm:** the expert wins 31% of 2-3, 28% of 4-4 and 26% of 4-5 after retuning (100 games each).
+- The average and expert bots were taught to send a fresh killer for each one that is exhausted. The casual bot was not.
+- The tables above for these levels are from before this change.
+
 ## Reproduce these numbers
 
 | Command | What it gives |

@@ -1,9 +1,10 @@
 // Behaviour tests for cell targeting and positioning. Run with `npm test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Sim, type Cell } from '../src/core/sim';
+import { Sim, tiredStage, type Cell } from '../src/core/sim';
 import { LEVEL_BY_ID } from '../src/data/levels';
 import type { CellType, GermType } from '../src/core/types';
+import { EXHAUSTION } from '../src/data/content';
 
 /** A level with no waves: the test places every germ itself. */
 function quietSim(levelId: string): Sim {
@@ -139,4 +140,63 @@ test('a regulatory T cell sent with no signal settles by a sensitised mast cell'
   const t2 = sim.spawn('treg')!;
   const uncovered = masts.filter((m) => Math.hypot(m.x - treg.ax, m.y - treg.ay) >= R * 0.8);
   if (uncovered.length) assert.ok(uncovered.some((m) => Math.hypot(m.x - t2.ax, m.y - t2.ay) < R * 0.8), 'second one doubled up');
+});
+
+/** An NK or killer T cell pressed against an infected cell that never dies, so it never gets a break. */
+function endlessJob(type: 'nk' | 'killerT', helper = false) {
+  const sim = quietSim(type === 'nk' ? '2-4' : '2-2');
+  sim.antigen.virus = 1;
+  const host = sim.spawnOnWall(type === 'nk' ? 'hidden' : 'infected', 0, [0.5, 0.5], null)!;
+  host.hp = host.maxHp = 1e9;
+  host.actT = Infinity;
+  if (helper) place(sim, 'helperT', host.x, host.y);
+  return { sim, host, cell: place(sim, type, host.x, host.y) };
+}
+
+test('killing without a break exhausts killer T and NK cells, and they kill more slowly', () => {
+  for (const type of ['killerT', 'nk'] as const) {
+    const { sim, host, cell } = endlessJob(type);
+    run(sim, 2);
+    const a = host.hp;
+    run(sim, 1);
+    const fresh = a - host.hp;
+    assert.equal(tiredStage(cell), 0);
+    run(sim, EXHAUSTION.work[type]!);
+    assert.equal(tiredStage(cell), 2, `${type} is not exhausted`);
+    assert.equal(sim.stats.exhausted, 1);
+    const b = host.hp;
+    run(sim, 1);
+    const k = (b - host.hp) / fresh;
+    assert.ok(Math.abs(k - EXHAUSTION.slowest) < 0.03, `${type} works at ${k}`);
+  }
+});
+
+test('a break in time brings a cell all the way back, but not once it has been exhausted', () => {
+  for (const [work, end] of [[0.7, 0], [1.2, EXHAUSTION.scar]] as const) {
+    const { sim, host, cell } = endlessJob('nk');
+    run(sim, EXHAUSTION.work.nk! * work);
+    assert.ok(cell.tired > 0.5);
+    host.dead = true;
+    germAt(sim, 'virus', 0.01).speed = 0; // keeps the level going
+    run(sim, EXHAUSTION.rest + 1);
+    assert.ok(Math.abs(cell.tired - end) < 1e-6, `recovered to ${cell.tired}, not ${end}`);
+  }
+});
+
+test('a helper T cell close by halves how fast a killer T cell tires', () => {
+  const alone = endlessJob('killerT');
+  const helped = endlessJob('killerT', true);
+  run(alone.sim, 8);
+  run(helped.sim, 8);
+  const k = helped.cell.tired / alone.cell.tired;
+  assert.ok(k > 0.45 && k < 0.6, `ratio ${k}`);
+});
+
+test('no other cell tires', () => {
+  const sim = quietSim('1-6');
+  const p = at(sim, 0.5);
+  const mac = place(sim, 'macrophage', p.x, p.y);
+  for (let i = 0; i < 6; i++) germAt(sim, 'bacteria', 0.48, i * 20 - 50);
+  run(sim, 20);
+  assert.equal(mac.tired, 0);
 });

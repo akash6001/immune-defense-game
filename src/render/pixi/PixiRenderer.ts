@@ -7,7 +7,7 @@
 // - labels are small pictures kept while they stay the same.
 // Game logic is untouched: this only reads the simulation, like the canvas renderer.
 import { autoDetectRenderer, Container, Graphics, RenderTexture, RendererType, Sprite, Texture, type Renderer } from 'pixi.js';
-import type { Antibody, Cell, Germ, Net, Sim } from '../../core/sim';
+import { tiredStage, type Antibody, type Cell, type Germ, type Net, type Sim } from '../../core/sim';
 import type { CellType, GermType, OrganId } from '../../core/types';
 import { Vessel, WORLD_W } from '../../core/vessel';
 import { CELLS, CELL_TUNING, GERMS, GERM_TUNING, INFLAM } from '../../data/content';
@@ -548,13 +548,13 @@ export class PixiRenderer extends RendererBase implements GameRenderer {
     }
   }
 
-  private cellSprite(type: CellType, x: number, y: number, r: number, t: number, phase: number, look: { level?: number; carrying?: GermType | null; charge?: number; resident?: boolean; calm?: boolean; aim?: number; alpha?: number }) {
+  private cellSprite(type: CellType, x: number, y: number, r: number, t: number, phase: number, look: { level?: number; carrying?: GermType | null; charge?: number; resident?: boolean; calm?: boolean; tired?: number; aim?: number; alpha?: number }) {
     const pv = variant(phase);
     const ph = pv * 2.1;
     const rq = Math.round(r * 2) / 2;
     const granules = type === 'mast' || type === 'eosinophil' ? Math.round(4 + 12 * clamp01(look.charge ?? 1)) : 0;
     const killer = type === 'killerT';
-    const key = `c|${type}|${rq}|${pv}|${look.level ?? 1}|${look.carrying ?? ''}|${granules}|${look.resident ? 1 : 0}|${look.calm ? 1 : 0}`;
+    const key = `c|${type}|${rq}|${pv}|${look.level ?? 1}|${look.carrying ?? ''}|${granules}|${look.resident ? 1 : 0}|${look.calm ? 1 : 0}|${look.tired ?? 0}`;
     const s = this.entity(
       key,
       frameIndex(t, phase * 5),
@@ -566,6 +566,7 @@ export class PixiRenderer extends RendererBase implements GameRenderer {
           charge: granules ? (granules - 4) / 12 : 1,
           resident: look.resident,
           calm: look.calm,
+          tired: look.tired,
           // a killer T cell's granules face its target: drawn facing right, and the sprite turns
           aim: killer ? 0 : undefined,
         }),
@@ -603,6 +604,7 @@ export class PixiRenderer extends RendererBase implements GameRenderer {
       charge,
       resident: c.resident,
       calm: c.calm,
+      tired: tiredStage(c),
       aim,
       alpha,
     });
@@ -628,6 +630,7 @@ export class PixiRenderer extends RendererBase implements GameRenderer {
     }
     if (c.level > 1) this.label('★'.repeat(c.level - 1), c.x, c.y, 11, 700, 0xffd34d, 1, 0, -c.r - 8, 'system-ui, sans-serif');
     if (c.type === 'bcell' && c.antigen) this.label('anti-' + shortGerm(c.antigen), c.x, c.y, 11, 600, hex(GERMS[c.antigen].color), 0.9, 0, c.r + 22);
+    if (tiredStage(c) === 2) this.label('exhausted', c.x, c.y, 11, 600, 0xd6deee, 0.95, 0, c.r + 24);
     if (c.type === 'dendritic' && c.state === 'go' && c.antigen) this.label('seeking ' + shortGerm(c.antigen), c.x, c.y, 11, 600, hex(GERMS[c.antigen].color), 0.85, 0, c.r + 24);
     if (c.type === 'dendritic' && c.state === 'migrate') this.label('to lymph node', c.x, c.y, 11, 600, 0xffd65c, 0.85, 0, c.r + 24);
   }

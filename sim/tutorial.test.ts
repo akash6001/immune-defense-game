@@ -139,6 +139,16 @@ test('a paused step only accepts what it asks for, and skipping frees everything
   assert.ok(!l.blocking && l.phase === 'done' && l.allows('spawn', 'neutrophil'));
 });
 
+test('2-1 explains tiredness at the moment a killer T cell first looks tired', () => {
+  const r = follow('2-1', (sim) => {
+    const c = sim.cells.find((x) => x.type === 'killerT');
+    if (c && c.age > 5) c.tired = Math.max(c.tired, 0.6);
+  });
+  const i = r.texts.findIndex((t) => /<b>tired<\/b>/.test(t));
+  assert.ok(i > 0, 'never explained');
+  assert.ok(r.texts.slice(0, i).some((t) => /killer T cell/.test(t)), 'explained before the cell was introduced');
+});
+
 test('a player who already sent the new cell is not told to send it', () => {
   const sim = newSim('1-3');
   const l = new Lesson(sim, lessonSteps('1-3'));
@@ -253,6 +263,10 @@ test('after a loss, the reason fits how the player played', () => {
   lungs.stats.cellsSent = 9;
   assert.match(lossReason(lungs, { neutrophil: 9 }, 10)!, /dendritic cell/);
   assert.match(lossReason(lungs, { neutrophil: 8, dendritic: 1 }, 10)!, /B cell/);
+  const flu = newSim('2-5');
+  flu.stats.cellsSent = 12;
+  flu.stats.exhausted = 4;
+  assert.match(lossReason(flu, { macrophage: 6, dendritic: 1, bcell: 1, killerT: 4 }, 10)!, /4 of your killers wore out.*helper T cell/);
 });
 
 test('circles to click hold still, stay ahead of the front germ, and are in line with it', () => {

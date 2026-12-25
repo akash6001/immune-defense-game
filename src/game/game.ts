@@ -1,7 +1,7 @@
 import type { App } from '../main';
-import { DT, MAX_ANTIGEN, Sim, type Cell, type SimEvent, type SpawnBlock } from '../core/sim';
+import { DT, MAX_ANTIGEN, Sim, tiredStage, type Cell, type SimEvent, type SpawnBlock } from '../core/sim';
 import type { CellType, GermType, LevelDef } from '../core/types';
-import { CELLS, DIFFICULTIES, GERMS, GERM_TUNING, INFLAM } from '../data/content';
+import { CELLS, DIFFICULTIES, EXHAUSTION, GERMS, GERM_TUNING, INFLAM } from '../data/content';
 import { LEVEL_BY_ID, nextLevelId } from '../data/levels';
 import { cellIcon, germIcon, organIcon } from '../render/art';
 import type { ViewState } from '../render/base';
@@ -476,6 +476,10 @@ export class Game {
         audio.play('allergy');
         this.tip('allergy', 'Allergic reaction! A sensitised mast cell released histamine at a harmless allergen, and inflammation is rising. Calm mast cells with a regulatory T cell.');
         break;
+      case 'exhausted':
+        audio.play('calm');
+        this.tip('exhausted', `${e.type === 'nk' ? 'An NK cell' : 'A killer T cell'} is exhausted! After killing for so long without a break it turns grey and works slowly. Send a fresh one to share the work.`);
+        break;
       case 'inflamHigh':
         audio.play('alarm');
         this.toast(`Inflammation is too high and is damaging the ${this.level.organName.toLowerCase()}! Regulatory T cells bring it down.`, 'big', 3.4);
@@ -769,7 +773,8 @@ export class Game {
     const nextUp = c.level - 1 < ups.length ? ups[c.level - 1] : null;
     const cost = this.sim.upgradeCost(c);
     const dcBusy = c.type === 'dendritic' && c.state !== 'go';
-    const key = `${c.level}|${cost ?? '-'}|${dcBusy ? 1 : 0}|${c.antigen ?? ''}|${c.memory ? 1 : 0}`;
+    const stage = tiredStage(c);
+    const key = `${stage}|${c.scarred ? 1 : 0}|${c.level}|${cost ?? '-'}|${dcBusy ? 1 : 0}|${c.antigen ?? ''}|${c.memory ? 1 : 0}`;
     if (key !== this.popupKey || !this.popupLive) {
       this.popupKey = key;
       clear(this.popup);
@@ -782,6 +787,18 @@ export class Game {
         h('div', { class: 'bars' }, hp, h('span', null, '·'), life),
       );
       if (c.type === 'bcell' && c.antigen) this.popup.append(h('div', { class: 'eff' }, `Antibodies against ${GERMS[c.antigen].name}${c.memory ? ' (memory response)' : ''}`));
+      if (stage || c.scarred)
+        this.popup.append(
+          h(
+            'div',
+            { class: 'eff', style: 'color:#c3cde0' },
+            stage === 2
+              ? 'Exhausted: it kills about a third as fast. Send a fresh cell to take over.'
+              : c.scarred
+                ? 'It has been exhausted before, so rest only brings back half its energy.'
+                : 'Tired: it is killing more slowly. A break brings its energy back.',
+          ),
+        );
       let up: HTMLButtonElement | null = null;
       if (c.resident) {
         this.popup.append(
@@ -840,7 +857,7 @@ export class Game {
     };
     text(live.hp, `HP ${Math.ceil(c.hp)} / ${Math.ceil(c.maxHp)}`);
     const bursts = !c.resident && (c.type === 'eosinophil' || c.type === 'mast') ? ` · ${c.charges} ${c.charges === 1 ? 'burst' : 'bursts'} left` : '';
-    text(live.life, c.resident ? 'lives here' : `${Math.max(0, Math.ceil(c.life - c.age))}s left${bursts}`);
+    text(live.life, c.resident ? 'lives here' : `${Math.max(0, Math.ceil(c.life - c.age))}s left${bursts}${EXHAUSTION.work[c.type] ? ` · energy ${Math.round((1 - c.tired) * 100)}%` : ''}`);
     if (live.dismiss) text(live.dismiss, `Dismiss · +${this.sim.refund(c)} ATP`);
     if (live.up && cost !== null) live.up.classList.toggle('poor', this.sim.atp < cost);
   }
