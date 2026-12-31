@@ -240,3 +240,7 @@ sim/        bots, headless harness, worker pool, tuner and reports
 ```
 
 TypeScript, Vite, Canvas 2D and Web Audio. No image or audio files: all art and music are made in code.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
