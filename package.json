@@ -2,6 +2,7 @@
   "name": "immune-defense",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "description": "An educational tower-defense game about the immune system.",
   "type": "module",
   "scripts": {
